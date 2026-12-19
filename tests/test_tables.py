@@ -712,6 +712,46 @@ class TestSpanParsing(TablePipelineTestCase):
         tr._normalize_cell_spans(cell)
         self.assertEqual(cell.get('colspan'), str(tr.MAX_COLSPAN))
 
+    def test_huge_col_and_colgroup_span_capped(self):
+        from libgutenberg.GutenbergGlobals import NS
+        bare_colgroup = etree.Element(NS.xhtml.table)
+        cg_span = etree.SubElement(bare_colgroup, NS.xhtml.colgroup)
+        cg_span.set('span', '100000')
+        tr._normalize_column_spans(bare_colgroup)
+        self.assertEqual(cg_span.get('span'), str(tr.MAX_COLSPAN))
+
+        with_col = etree.Element(NS.xhtml.table)
+        cg_cols = etree.SubElement(with_col, NS.xhtml.colgroup)
+        col_el = etree.SubElement(cg_cols, NS.xhtml.col)
+        col_el.set('span', '100000')
+        tr._normalize_column_spans(with_col)
+        self.assertEqual(col_el.get('span'), str(tr.MAX_COLSPAN))
+        self.assertEqual(tr._positive_span('100000'), tr.MAX_COLSPAN)
+
+
+class TestPaddingWithComments(TablePipelineTestCase):
+    """Padding cells must insert after real cells, not at a comment-only index."""
+
+    def test_padding_after_last_cell_when_comment_in_tr(self):
+        fragment = '''
+        <table>
+          <colgroup><col/><col/><col/></colgroup>
+          <tbody>
+            <tr><td>A</td><!-- note --><td>B</td></tr>
+          </tbody>
+        </table>'''
+        table = self.pipeline_table(fragment)
+        self.assert_valid_repaired_table(table)
+        row = table.xpath('./tbody/tr')[0]
+        cells = row.xpath('./td')
+        self.assertEqual(len(cells), 3)
+        self.assertEqual((cells[0].text or '').strip(), 'A')
+        self.assertEqual((cells[1].text or '').strip(), 'B')
+        self.assertTrue(_is_padding_cell(cells[2]))
+        b_index = list(row).index(cells[1])
+        pad_index = list(row).index(cells[2])
+        self.assertLess(b_index, pad_index)
+
 
 class TestZeroSpanNormalization(TablePipelineTestCase):
     """Invalid zero spans become 1 (rowspan="0" is preserved)."""

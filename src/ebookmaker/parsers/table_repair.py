@@ -54,10 +54,11 @@ def _parse_int(value):
 
 
 def _positive_span(value, default=1):
+    """Effective span for ``<col>`` / ``<colgroup>`` (capped like ``colspan``)."""
     parsed = _parse_int(value)
     if parsed is None or parsed < 1:
         return default
-    return parsed
+    return min(parsed, MAX_COLSPAN)
 
 
 def _positive_colspan(value, default=1):
@@ -113,8 +114,12 @@ def _normalize_column_spans(table):
                 del colgroup.attrib['span']
             elif parsed is None or parsed < 1:
                 del colgroup.attrib['span']
-            elif str(parsed) != raw:
-                colgroup.set('span', str(parsed))
+            else:
+                effective = min(parsed, MAX_COLSPAN)
+                if effective == 1:
+                    del colgroup.attrib['span']
+                elif str(effective) != raw.strip():
+                    colgroup.set('span', str(effective))
         for col in cols:
             raw_span = col.get('span')
             if raw_span is None:
@@ -122,8 +127,12 @@ def _normalize_column_spans(table):
             parsed = _parse_int(raw_span)
             if parsed is None or parsed < 1:
                 del col.attrib['span']
-            elif str(parsed) != raw_span:
-                col.set('span', str(parsed))
+            else:
+                effective = min(parsed, MAX_COLSPAN)
+                if effective == 1:
+                    del col.attrib['span']
+                elif str(effective) != raw_span.strip():
+                    col.set('span', str(effective))
 
 
 def _rowspan_extent(cell, rows_in_group, row_index):
@@ -336,14 +345,19 @@ def _pad_short_rows(table, table_width):
             for col in missing_cols:
                 td = etree.Element(NS.xhtml.td)
                 add_style(td, PADDING_STYLE)
-                insert_at = 0
+                inserted = False
                 for idx, child in enumerate(children):
-                    if cell_col.get(child, table_width) < col:
-                        insert_at = idx + 1
-                    else:
+                    if cell_col.get(child, table_width) >= col:
+                        tr.insert(tr.index(child), td)
+                        children.insert(idx, td)
+                        inserted = True
                         break
-                tr.insert(insert_at, td)
-                children.insert(insert_at, td)
+                if not inserted:
+                    if children:
+                        tr.insert(tr.index(children[-1]) + 1, td)
+                    else:
+                        tr.append(td)
+                    children.append(td)
                 occupied_cols.add(col)
                 occupied[(ri, col)] = td
 
