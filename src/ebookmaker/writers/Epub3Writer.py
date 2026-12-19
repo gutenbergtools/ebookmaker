@@ -722,8 +722,8 @@ class Writer(EpubWriter.Writer):
                         # can't have absolute positions in reflowable EPUB3
                         strip_classes = self.get_classes_with_prop(xhtml, props=('position'))                        
                         strip_classes = strip_classes.intersection(STRIP_CLASSES)
-                        if strip_classes:
-                            self.strip_pagenumbers(xhtml, strip_classes)
+                        authored_titles = self.strip_pagenumbers(
+                            xhtml, strip_classes, preserve_pagebreaks=True)
 
                         if not boilerplate_done:
                             HTMLWriter.Writer.replace_boilerplate(job, xhtml)
@@ -737,6 +737,9 @@ class Writer(EpubWriter.Writer):
                         # has side effects on xhtml
                         ncx.toc += p.make_toc(xhtml)
                         ncx2.toc += p.make_toc(xhtml)
+                        # Navigation uses the print number, not the accessible title.
+                        for element, title in authored_titles.items():
+                            element.set('title', title)
 
                         # allows authors to customize css for epub
                         self.add_body_class(xhtml, 'x-ebookmaker')
