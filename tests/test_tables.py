@@ -90,53 +90,50 @@ def _rowspan_extent(cell, row_group, row_index_in_group):
 def form_grid(table):
     """
     Approximate the formed table grid: per-row width, cell start positions,
-  and rowspan occupancy used for structural assertions.
+    and rowspan occupancy used for structural assertions.
     """
-    entries = _table_row_entries(table)
-    if not entries:
-        return 0, [], set(), {}, []
-
-    rowspan_live = {}
     starts = set()
     row_widths = []
     starts_per_row = defaultdict(int)
+    global_idx = 0
 
-    for gri, (row_group, ri, _, tr) in enumerate(entries):
-        col = 0
+    for child in table:
+        if child.tag not in ROWGROUP_TAGS:
+            continue
+        rows = child.findall('tr')
+        occupied = {}
+        row_occupied = [set() for _ in rows]
+        for ri, tr in enumerate(rows):
+            col = 0
+            for cell in tr:
+                if cell.tag not in CELL_TAGS:
+                    continue
+                while (ri, col) in occupied:
+                    col += 1
+                colspan = _parse_int(cell.get('colspan'), 1)
+                if colspan < 1:
+                    colspan = 1
+                rowspan = _rowspan_extent(cell, child, ri)
+                last_row_in_group = len(rows) - 1
+                max_rowspan = last_row_in_group - ri + 1
+                if cell.get('rowspan') != '0':
+                    rowspan = min(rowspan, max_rowspan)
 
-        def slot_occupied(c):
-            return rowspan_live.get((gri, c)) is not None
+                starts.add((global_idx, col))
+                starts_per_row[global_idx] += 1
+                for dr in range(rowspan):
+                    for dc in range(colspan):
+                        occupied[(ri + dr, col + dc)] = cell
+                        row_occupied[ri + dr].add(col + dc)
+                col += colspan
 
-        for cell in tr:
-            if cell.tag not in CELL_TAGS:
-                continue
-            while slot_occupied(col):
-                col += 1
-            colspan = _parse_int(cell.get('colspan'), 1)
-            if colspan < 1:
-                colspan = 1
-            rowspan = _rowspan_extent(cell, row_group, ri)
-            last_row_in_group = len(row_group.findall('tr')) - 1
-            max_rowspan = last_row_in_group - ri + 1
-            if cell.get('rowspan') != '0':
-                rowspan = min(rowspan, max_rowspan)
+            occupied_cols = row_occupied[ri]
+            row_widths.append((max(occupied_cols) + 1) if occupied_cols else 0)
+            global_idx += 1
 
-            starts.add((gri, col))
-            starts_per_row[gri] += 1
-
-            for dr in range(rowspan):
-                for dc in range(colspan):
-                    if dr == 0 and dc == 0:
-                        continue
-                    rowspan_live[(gri + dr, col + dc)] = cell
-
-            col += colspan
-
-        while slot_occupied(col):
-            col += 1
-        row_widths.append(col)
-
-    max_cols = max(row_widths) if row_widths else 0
+    if not row_widths:
+        return 0, [], set(), {}, []
+    max_cols = max(row_widths)
     column_starts = {c for _, c in starts}
     return max_cols, row_widths, starts, starts_per_row, column_starts
 
@@ -179,9 +176,8 @@ def wrap_body(fragment):
     )
 
 
-def run_table_pipeline(body_fragment, table_index=0):
+def run_html_pipeline(html, table_index=0):
     """HTMLParser.pre_parse() then HTMLWriter.xhtml_to_html(), like production HTML output."""
-    html = wrap_body(body_fragment)
     attribs = ParserAttributes()
     attribs.url = 'file:///test/files/12345/12345-h/12345-h.htm'
     attribs.orig_url = attribs.url
@@ -198,6 +194,10 @@ def run_table_pipeline(body_fragment, table_index=0):
     if not tables:
         raise AssertionError('no table found in pipeline output')
     return doc, tables[table_index]
+
+
+def run_table_pipeline(body_fragment, table_index=0):
+    return run_html_pipeline(wrap_body(body_fragment), table_index=table_index)
 
 
 def assert_table_structure(self, table):
@@ -699,8 +699,8 @@ class TestSpanParsing(TablePipelineTestCase):
         self.assertEqual(tr._parse_int('  7'), 7)
         self.assertIsNone(tr._parse_int('px2'))
         self.assertIsNone(tr._parse_int(''))
-        self.assertEqual(tr._positive_colspan('2px'), 2)
-        self.assertEqual(tr._positive_colspan('100000'), tr.MAX_COLSPAN)
+        self.assertEqual(tr._positive_span('2px'), 2)
+        self.assertEqual(tr._positive_span('100000'), tr.MAX_SPAN)
 
     def test_colspan_2px_normalized_on_cell(self):
         cell = etree.Element('td', colspan='2px')
@@ -710,23 +710,22 @@ class TestSpanParsing(TablePipelineTestCase):
     def test_huge_colspan_capped_on_cell(self):
         cell = etree.Element('td', colspan='100000')
         tr._normalize_cell_spans(cell)
-        self.assertEqual(cell.get('colspan'), str(tr.MAX_COLSPAN))
+        self.assertEqual(cell.get('colspan'), str(tr.MAX_SPAN))
 
     def test_huge_col_and_colgroup_span_capped(self):
-        from libgutenberg.GutenbergGlobals import NS
-        bare_colgroup = etree.Element(NS.xhtml.table)
-        cg_span = etree.SubElement(bare_colgroup, NS.xhtml.colgroup)
+        bare_colgroup = etree.Element('table')
+        cg_span = etree.SubElement(bare_colgroup, 'colgroup')
         cg_span.set('span', '100000')
         tr._normalize_column_spans(bare_colgroup)
-        self.assertEqual(cg_span.get('span'), str(tr.MAX_COLSPAN))
+        self.assertEqual(cg_span.get('span'), str(tr.MAX_SPAN))
 
-        with_col = etree.Element(NS.xhtml.table)
-        cg_cols = etree.SubElement(with_col, NS.xhtml.colgroup)
-        col_el = etree.SubElement(cg_cols, NS.xhtml.col)
+        with_col = etree.Element('table')
+        cg_cols = etree.SubElement(with_col, 'colgroup')
+        col_el = etree.SubElement(cg_cols, 'col')
         col_el.set('span', '100000')
         tr._normalize_column_spans(with_col)
-        self.assertEqual(col_el.get('span'), str(tr.MAX_COLSPAN))
-        self.assertEqual(tr._positive_span('100000'), tr.MAX_COLSPAN)
+        self.assertEqual(col_el.get('span'), str(tr.MAX_SPAN))
+        self.assertEqual(tr._positive_span('100000'), tr.MAX_SPAN)
 
 
 class TestPaddingWithComments(TablePipelineTestCase):
@@ -751,6 +750,22 @@ class TestPaddingWithComments(TablePipelineTestCase):
         b_index = list(row).index(cells[1])
         pad_index = list(row).index(cells[2])
         self.assertLess(b_index, pad_index)
+
+    def test_two_trailing_padding_cells_keep_order(self):
+        fragment = '''
+        <table>
+          <colgroup><col/><col/><col/></colgroup>
+          <tbody>
+            <tr><td>A</td></tr>
+          </tbody>
+        </table>'''
+        table = self.pipeline_table(fragment)
+        self.assert_valid_repaired_table(table)
+        cells = table.xpath('./tbody/tr/td')
+        self.assertEqual(len(cells), 3)
+        self.assertEqual((cells[0].text or '').strip(), 'A')
+        self.assertTrue(_is_padding_cell(cells[1]))
+        self.assertTrue(_is_padding_cell(cells[2]))
 
 
 class TestZeroSpanNormalization(TablePipelineTestCase):
@@ -789,21 +804,7 @@ class TestRepairIdempotence(TablePipelineTestCase):
         </table>'''
         doc, table1 = run_table_pipeline(fragment)
         snap1 = table_cell_snapshot(table1)
-        # Re-serialize the repaired document and run through the parser again.
-        html = serialize(doc).decode('utf-8')
-        attribs = ParserAttributes()
-        attribs.url = 'file:///test/files/12345/12345-h/12345-h.htm'
-        attribs.orig_url = attribs.url
-        parser = Parser(attribs)
-        parser.buffer = html.encode('utf-8')
-        parser.pre_parse()
-        doc2 = copy.deepcopy(parser.xhtml)
-        Writer.xhtml_to_html(doc2)
-        for elem in doc2.getiterator():
-            if elem.tag is not etree.Comment:
-                elem.tag = etree.QName(elem).localname
-        etree.cleanup_namespaces(doc2)
-        table2 = doc2.xpath('//table')[0]
+        _, table2 = run_html_pipeline(serialize(doc).decode('utf-8'))
         self.assertEqual(table_cell_snapshot(table2), snap1)
 
 

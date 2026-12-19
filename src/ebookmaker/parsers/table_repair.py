@@ -28,7 +28,7 @@ from libgutenberg.GutenbergGlobals import NS
 from ebookmaker.utils import add_style, xpath
 
 PADDING_STYLE = 'border: none; background: transparent;'
-MAX_COLSPAN = 1000
+MAX_SPAN = 1000
 _SPAN_DIGITS = re.compile(r'^[ \t\n\r\f\v]*\+?(\d+)')
 
 
@@ -54,18 +54,11 @@ def _parse_int(value):
 
 
 def _positive_span(value, default=1):
-    """Effective span for ``<col>`` / ``<colgroup>`` (capped like ``colspan``)."""
+    """Effective colspan / col / colgroup span, capped at MAX_SPAN."""
     parsed = _parse_int(value)
     if parsed is None or parsed < 1:
         return default
-    return min(parsed, MAX_COLSPAN)
-
-
-def _positive_colspan(value, default=1):
-    parsed = _parse_int(value)
-    if parsed is None or parsed < 1:
-        return default
-    return min(parsed, MAX_COLSPAN)
+    return min(parsed, MAX_SPAN)
 
 
 def _set_or_drop(elem, attr, value, drop_at=1):
@@ -76,18 +69,24 @@ def _set_or_drop(elem, attr, value, drop_at=1):
         elem.set(attr, str(value))
 
 
+def _normalize_span_attr(elem, attr):
+    """Rewrite a span attribute to a capped positive integer, dropping 1."""
+    raw = elem.get(attr)
+    if raw is None:
+        return
+    parsed = _parse_int(raw)
+    if parsed is None or parsed < 1:
+        del elem.attrib[attr]
+        return
+    effective = min(parsed, MAX_SPAN)
+    if effective == 1:
+        del elem.attrib[attr]
+    elif str(effective) != raw.strip():
+        elem.set(attr, str(effective))
+
+
 def _normalize_cell_spans(cell):
-    raw_colspan = cell.get('colspan')
-    if raw_colspan is not None:
-        parsed = _parse_int(raw_colspan)
-        if parsed is None or parsed < 1:
-            _set_or_drop(cell, 'colspan', 1)
-        else:
-            effective = min(parsed, MAX_COLSPAN)
-            if effective == 1:
-                _set_or_drop(cell, 'colspan', 1)
-            elif str(effective) != raw_colspan.strip():
-                cell.set('colspan', str(effective))
+    _normalize_span_attr(cell, 'colspan')
 
     raw_rowspan = cell.get('rowspan')
     if raw_rowspan is None:
@@ -107,32 +106,13 @@ def _normalize_cell_spans(cell):
 def _normalize_column_spans(table):
     for colgroup in _children(table, 'colgroup'):
         cols = _children(colgroup, 'col')
-        raw = colgroup.get('span')
-        if raw is not None:
-            parsed = _parse_int(raw)
-            if cols:
+        if cols:
+            if 'span' in colgroup.attrib:
                 del colgroup.attrib['span']
-            elif parsed is None or parsed < 1:
-                del colgroup.attrib['span']
-            else:
-                effective = min(parsed, MAX_COLSPAN)
-                if effective == 1:
-                    del colgroup.attrib['span']
-                elif str(effective) != raw.strip():
-                    colgroup.set('span', str(effective))
-        for col in cols:
-            raw_span = col.get('span')
-            if raw_span is None:
-                continue
-            parsed = _parse_int(raw_span)
-            if parsed is None or parsed < 1:
-                del col.attrib['span']
-            else:
-                effective = min(parsed, MAX_COLSPAN)
-                if effective == 1:
-                    del col.attrib['span']
-                elif str(effective) != raw_span.strip():
-                    col.set('span', str(effective))
+            for col in cols:
+                _normalize_span_attr(col, 'span')
+        else:
+            _normalize_span_attr(colgroup, 'span')
 
 
 def _rowspan_extent(cell, rows_in_group, row_index):
@@ -152,6 +132,7 @@ def _form_group(group):
     rows = _children(group, 'tr')
     rows_in_group = len(rows)
     occupied = {}
+    row_occupied = [set() for _ in rows]
     formed = []
     placements = []
 
@@ -159,13 +140,10 @@ def _form_group(group):
         col = 0
         starts = []
 
-        def slot_taken(c, row=ri):
-            return occupied.get((row, c)) is not None
-
         for cell in _children(tr, 'td', 'th'):
-            while slot_taken(col):
+            while (ri, col) in occupied:
                 col += 1
-            colspan = _positive_colspan(cell.get('colspan'), 1)
+            colspan = _positive_span(cell.get('colspan'), 1)
             rowspan = _rowspan_extent(cell, rows_in_group, ri)
             remaining = rows_in_group - ri
             if cell.get('rowspan') != '0':
@@ -183,9 +161,10 @@ def _form_group(group):
             for dr in range(rowspan):
                 for dc in range(colspan):
                     occupied[(ri + dr, col + dc)] = cell
+                    row_occupied[ri + dr].add(col + dc)
             col += colspan
 
-        occupied_cols = {c for (r, c) in occupied if r == ri}
+        occupied_cols = row_occupied[ri]
         width = (max(occupied_cols) + 1) if occupied_cols else 0
         formed.append({
             'tr': tr,
@@ -195,39 +174,29 @@ def _form_group(group):
             'starts': starts,
             'occupied_cols': occupied_cols,
         })
-    return formed, placements, occupied
+    return formed, placements
 
 
 def _form_table(table):
-    groups = _children(table, 'thead', 'tbody', 'tfoot')
     rows = []
     placements = []
-    occupied = {}
-    for group in groups:
-        formed, placed, group_occupied = _form_group(group)
+    for group in _children(table, 'thead', 'tbody', 'tfoot'):
+        formed, placed = _form_group(group)
         rows.extend(formed)
         placements.extend(placed)
-        occupied.update(group_occupied)
-    return rows, placements, occupied
+    return rows, placements
 
 
-def _column_markup_slots(table):
-    """Expand col/colgroup markup into one slot descriptor per column."""
-    slots = []
+def _column_markup_width(table):
+    width = 0
     for colgroup in _children(table, 'colgroup'):
         cols = _children(colgroup, 'col')
         if cols:
             for col in cols:
-                span = _positive_span(col.get('span'), 1)
-                slots.extend([('col', col, colgroup)] * span)
+                width += _positive_span(col.get('span'), 1)
         else:
-            span = _positive_span(colgroup.get('span'), 1)
-            slots.extend([('colgroup', colgroup, colgroup)] * span)
-    return slots
-
-
-def _column_markup_width(table):
-    return len(_column_markup_slots(table))
+            width += _positive_span(colgroup.get('span'), 1)
+    return width
 
 
 def _normalize_spans(table):
@@ -252,7 +221,7 @@ def _decrement_rowspan_across(cell, row_index, removed_index, rows_in_group):
 def _remove_unstarted_rows(table):
     for group in _children(table, 'thead', 'tbody', 'tfoot'):
         while True:
-            formed, placements, _occupied = _form_group(group)
+            formed, placements = _form_group(group)
             empty = [row for row in formed if not row['starts']]
             if not empty:
                 break
@@ -284,36 +253,44 @@ def _clamp_rowspans(table):
                     _set_or_drop(cell, 'rowspan', remaining)
 
 
+def _shrink_or_remove_span(elem):
+    span = _positive_span(elem.get('span'), 1)
+    if span > 1:
+        _set_or_drop(elem, 'span', span - 1)
+        return True
+    return False
+
+
 def _collapse_column_markup(table, column_index):
-    slots = _column_markup_slots(table)
-    if column_index >= len(slots):
-        return
-    kind, elem, colgroup = slots[column_index]
-    if kind == 'col':
-        span = _positive_span(elem.get('span'), 1)
-        if span > 1:
-            _set_or_drop(elem, 'span', span - 1)
+    cursor = 0
+    for colgroup in _children(table, 'colgroup'):
+        cols = _children(colgroup, 'col')
+        if cols:
+            for col in cols:
+                span = _positive_span(col.get('span'), 1)
+                if cursor <= column_index < cursor + span:
+                    if not _shrink_or_remove_span(col):
+                        colgroup.remove(col)
+                        if not _children(colgroup, 'col'):
+                            table.remove(colgroup)
+                    return
+                cursor += span
         else:
-            colgroup.remove(elem)
-            if not _children(colgroup, 'col') and colgroup.getparent() is table:
-                table.remove(colgroup)
-    else:
-        span = _positive_span(elem.get('span'), 1)
-        if span > 1:
-            _set_or_drop(elem, 'span', span - 1)
-        elif elem.getparent() is table:
-            table.remove(elem)
+            span = _positive_span(colgroup.get('span'), 1)
+            if cursor <= column_index < cursor + span:
+                if not _shrink_or_remove_span(colgroup):
+                    table.remove(colgroup)
+                return
+            cursor += span
 
 
 def _collapse_unstarted_columns(table):
     while True:
-        rows, placements, _occupied = _form_table(table)
+        rows, placements = _form_table(table)
         if not rows:
             return
         max_cols = max(row['width'] for row in rows)
-        started = set()
-        for place in placements:
-            started.add(place['col'])
+        started = {place['col'] for place in placements}
         phantom = [c for c in range(max_cols) if c not in started]
         if not phantom:
             return
@@ -328,9 +305,8 @@ def _collapse_unstarted_columns(table):
 
 def _pad_short_rows(table, table_width):
     for group in _children(table, 'thead', 'tbody', 'tfoot'):
-        formed, placements, occupied = _form_group(group)
+        formed, placements = _form_group(group)
         for row in formed:
-            ri = row['row']
             tr = row['tr']
             occupied_cols = set(row['occupied_cols'])
             missing_cols = [c for c in range(table_width) if c not in occupied_cols]
@@ -339,7 +315,7 @@ def _pad_short_rows(table, table_width):
             cell_col = {
                 place['cell']: place['col']
                 for place in placements
-                if place['row'] == ri
+                if place['row'] == row['row']
             }
             children = _children(tr, 'td', 'th')
             for col in missing_cols:
@@ -358,8 +334,8 @@ def _pad_short_rows(table, table_width):
                     else:
                         tr.append(td)
                     children.append(td)
+                cell_col[td] = col
                 occupied_cols.add(col)
-                occupied[(ri, col)] = td
 
 
 def _sync_column_markup(table, table_width):
@@ -383,7 +359,7 @@ def repair_table(table):
     _clamp_rowspans(table)
     _collapse_unstarted_columns(table)
 
-    rows, _, _ = _form_table(table)
+    rows, _ = _form_table(table)
     max_row_width = max((row['width'] for row in rows), default=0)
     table_width = max(max_row_width, _column_markup_width(table))
     if table_width <= 0:
@@ -393,7 +369,6 @@ def repair_table(table):
 
 
 def repair_tables(xhtml):
-    """Repair every table in the document, innermost tables first."""
-    tables = xpath(xhtml, '//xhtml:table')
-    for table in reversed(tables):
+    """Repair every table in the document."""
+    for table in xpath(xhtml, '//xhtml:table'):
         repair_table(table)
