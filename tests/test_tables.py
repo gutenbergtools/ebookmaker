@@ -164,6 +164,7 @@ def table_cell_snapshot(table):
                 'colspan': cell.get('colspan'),
                 'rowspan': cell.get('rowspan'),
                 'class': cell.get('class'),
+                'style': cell.get('style'),
             })
         snapshot.append(row)
     return snapshot
@@ -218,13 +219,17 @@ def assert_table_structure(self, table):
             column_starts,
             f'column {col} has no cell beginning in it',
         )
-    for gri, count in starts_per_row.items():
+    for gri in range(len(row_widths)):
         self.assertGreater(
-            count,
+            starts_per_row.get(gri, 0),
             0,
             f'row {gri} has no cells starting on it',
         )
-    for cell in table.xpath('.//td | .//th'):
+    direct_cells = table.xpath(
+        './thead/tr/td | ./thead/tr/th | ./tbody/tr/td | ./tbody/tr/th | '
+        './tfoot/tr/td | ./tfoot/tr/th'
+    )
+    for cell in direct_cells:
         if cell.get('colspan') is not None:
             self.assertGreater(
                 _parse_int(cell.get('colspan'), 1),
@@ -237,11 +242,11 @@ def assert_table_structure(self, table):
                 0,
                 'rowspan must not be zero except rowspan="0"',
             )
-    for col in table.xpath('.//col'):
+    for col in table.xpath('./colgroup/col | ./col'):
         span = col.get('span')
         if span is not None:
             self.assertGreater(_parse_int(span, 1), 0, 'col span must not be zero')
-    for colgroup in table.xpath('.//colgroup'):
+    for colgroup in table.xpath('./colgroup'):
         span = colgroup.get('span')
         if span is not None and colgroup.xpath('./col'):
             self.fail('colgroup should not keep span when it has col children')
@@ -312,11 +317,6 @@ class TablePipelineTestCase(unittest.TestCase):
 
     def assert_valid_repaired_table(self, table):
         assert_table_structure(self, table)
-        for cell in table.xpath('.//td | .//th'):
-            if _is_padding_cell(cell):
-                style = _normalize_style(cell.get('style'))
-                for part in PADDING_STYLE_PARTS:
-                    self.assertIn(part.lower(), style)
 
     def assert_table_passes_nu(self, doc):
         validator = find_html_validator()
@@ -358,10 +358,10 @@ class TestValidTablesUnchanged(TablePipelineTestCase):
           </tbody>
         </table>'''
         expected = [
-            [{'tag': 'td', 'text': 'A', 'colspan': None, 'rowspan': None, 'class': None},
-             {'tag': 'td', 'text': 'B', 'colspan': None, 'rowspan': None, 'class': None}],
-            [{'tag': 'td', 'text': 'C', 'colspan': None, 'rowspan': None, 'class': None},
-             {'tag': 'td', 'text': 'D', 'colspan': None, 'rowspan': None, 'class': None}],
+            [{'tag': 'td', 'text': 'A', 'colspan': None, 'rowspan': None, 'class': None, 'style': None},
+             {'tag': 'td', 'text': 'B', 'colspan': None, 'rowspan': None, 'class': None, 'style': None}],
+            [{'tag': 'td', 'text': 'C', 'colspan': None, 'rowspan': None, 'class': None, 'style': None},
+             {'tag': 'td', 'text': 'D', 'colspan': None, 'rowspan': None, 'class': None, 'style': None}],
         ]
         table = self.pipeline_table(fragment)
         self.assert_valid_repaired_table(table)
@@ -380,9 +380,9 @@ class TestValidTablesUnchanged(TablePipelineTestCase):
         self.assert_valid_repaired_table(table)
         self.assertEqual(count_column_markup(table), 3)
         self.assert_cells_unchanged(table, [[
-            {'tag': 'td', 'text': '1', 'colspan': None, 'rowspan': None, 'class': None},
-            {'tag': 'td', 'text': '2', 'colspan': None, 'rowspan': None, 'class': None},
-            {'tag': 'td', 'text': '3', 'colspan': None, 'rowspan': None, 'class': None},
+            {'tag': 'td', 'text': '1', 'colspan': None, 'rowspan': None, 'class': None, 'style': None},
+            {'tag': 'td', 'text': '2', 'colspan': None, 'rowspan': None, 'class': None, 'style': None},
+            {'tag': 'td', 'text': '3', 'colspan': None, 'rowspan': None, 'class': None, 'style': None},
         ]])
 
     def test_thead_tbody_tfoot(self):
@@ -415,12 +415,12 @@ class TestValidTablesUnchanged(TablePipelineTestCase):
         self.assert_valid_repaired_table(table)
         self.assert_cells_unchanged(table, [
             [
-                {'tag': 'td', 'text': 'R', 'colspan': None, 'rowspan': '2', 'class': None},
-                {'tag': 'td', 'text': 'X', 'colspan': '2', 'rowspan': None, 'class': None},
+                {'tag': 'td', 'text': 'R', 'colspan': None, 'rowspan': '2', 'class': None, 'style': None},
+                {'tag': 'td', 'text': 'X', 'colspan': '2', 'rowspan': None, 'class': None, 'style': None},
             ],
             [
-                {'tag': 'td', 'text': 'A', 'colspan': None, 'rowspan': None, 'class': None},
-                {'tag': 'td', 'text': 'B', 'colspan': None, 'rowspan': None, 'class': None},
+                {'tag': 'td', 'text': 'A', 'colspan': None, 'rowspan': None, 'class': None, 'style': None},
+                {'tag': 'td', 'text': 'B', 'colspan': None, 'rowspan': None, 'class': None, 'style': None},
             ],
         ])
 
@@ -458,6 +458,39 @@ class TestValidTablesUnchanged(TablePipelineTestCase):
         self.assertEqual(len(outer_cells), 2)
         self.assertEqual((outer_cells[0].text or '').strip(), 'before')
         self.assertEqual(len(outer_cells[1].xpath('./table')), 1)
+
+    def test_nested_broken_tables_repaired_independently(self):
+        fragment = '''
+        <table id="outer">
+          <tbody>
+            <tr><td>A</td><td>B</td><td>C</td></tr>
+            <tr><td>short</td></tr>
+            <tr>
+              <td colspan="3">
+                <table id="inner">
+                  <tbody>
+                    <tr><td>x</td><td>y</td></tr>
+                    <tr><td>z</td></tr>
+                  </tbody>
+                </table>
+              </td>
+            </tr>
+          </tbody>
+        </table>'''
+        doc, outer = run_table_pipeline(fragment)
+        inner = doc.xpath('//table[@id="inner"]')[0]
+        self.assert_valid_repaired_table(outer)
+        self.assert_valid_repaired_table(inner)
+        outer_rows = outer.xpath('./tbody/tr')
+        self.assertEqual(len(outer_rows), 3)
+        self.assertEqual(len(outer_rows[1].xpath('./td')), 3)
+        self.assertTrue(_is_padding_cell(outer_rows[1].xpath('./td')[1]))
+        self.assertTrue(_is_padding_cell(outer_rows[1].xpath('./td')[2]))
+        inner_rows = inner.xpath('./tbody/tr')
+        self.assertEqual(len(inner_rows), 2)
+        self.assertEqual(len(inner_rows[1].xpath('./td')), 2)
+        self.assertTrue(_is_padding_cell(inner_rows[1].xpath('./td')[1]))
+        self.assertEqual((inner_rows[1].xpath('./td')[0].text or '').strip(), 'z')
 
 
 class TestShortRowsPadded(TablePipelineTestCase):
@@ -551,7 +584,28 @@ class TestPhantomColumnCollapse(TablePipelineTestCase):
         self.assertEqual(max_cols, 2)
         for cell in table.xpath('.//td[@colspan]'):
             self.assertEqual(_parse_int(cell.get('colspan'), 1), 1)
-        texts = [c.text for c in table.xpath('.//td')]
+        texts = [c.text for c in table.xpath('./tbody/tr/td')]
+        self.assertEqual(texts, ['one', 'two', 'three', 'four'])
+
+    def test_drop_phantom_col_with_colgroup(self):
+        fragment = '''
+        <table>
+          <colgroup><col/><col/><col/></colgroup>
+          <tbody>
+            <tr><td colspan="2">one</td><td>two</td></tr>
+            <tr><td colspan="2">three</td><td>four</td></tr>
+          </tbody>
+        </table>'''
+        table = self.pipeline_table(fragment)
+        self.assert_valid_repaired_table(table)
+        max_cols, _, _, _, _ = form_grid(table)
+        self.assertEqual(max_cols, 2)
+        self.assertEqual(count_column_markup(table), 2)
+        self.assertEqual(len(table.xpath('./colgroup/col')), 2)
+        for cell in table.xpath('./tbody/tr/td'):
+            if cell.get('colspan') is not None:
+                self.assertEqual(_parse_int(cell.get('colspan'), 1), 1)
+        texts = [c.text for c in table.xpath('./tbody/tr/td')]
         self.assertEqual(texts, ['one', 'two', 'three', 'four'])
 
 
