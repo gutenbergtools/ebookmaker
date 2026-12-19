@@ -19,6 +19,7 @@ from ebookmaker.CommonCode import Options
 from ebookmaker.parsers.HTMLParser import Parser
 from ebookmaker.parsers import ParserAttributes
 from ebookmaker.writers.HTMLWriter import Writer, serialize
+from ebookmaker.parsers import table_repair as tr
 
 options = Options()
 
@@ -655,6 +656,61 @@ class TestEmptyRowsRemoved(TablePipelineTestCase):
         table = self.pipeline_table(fragment)
         self.assert_valid_repaired_table(table)
         self.assertEqual(len(table.xpath('./tbody/tr')), 2)
+
+
+class TestRowspanGapRowWidth(TablePipelineTestCase):
+    """Regression for PG #45460: row width must include non-contiguous rowspan slots."""
+
+    def test_perm_row_with_internal_gap_and_trailing_rowspan(self):
+        # Row 0: rowspan on most columns; col 1 is row-0-only, leaving col 1 free on row 1.
+        # Row 1: a single Perm cell lands in that gap; cols 2+ are still rowspan-covered.
+        fragment = '''
+        <table>
+          <tbody>
+            <tr>
+              <td rowspan="2">A</td>
+              <td>B</td>
+              <td rowspan="2">C</td><td rowspan="2">D</td><td rowspan="2">E</td>
+              <td rowspan="2">F</td><td rowspan="2">G</td><td rowspan="2">H</td>
+              <td rowspan="2">I</td><td rowspan="2">J</td><td rowspan="2">K</td>
+              <td rowspan="2">L</td><td rowspan="2">M</td><td rowspan="2">N</td>
+            </tr>
+            <tr><td>Perm</td></tr>
+          </tbody>
+        </table>'''
+        doc, table = run_table_pipeline(fragment)
+        self.assert_valid_repaired_table(table)
+        max_cols, row_widths, _, _, _ = form_grid(table)
+        self.assertEqual(max_cols, 14)
+        self.assertEqual(len(set(row_widths)), 1)
+        perm_row = table.xpath('./tbody/tr')[1]
+        self.assertEqual(len(perm_row.xpath('./td')), 1)
+        self.assertEqual((perm_row.xpath('./td')[0].text or '').strip(), 'Perm')
+        self.assertFalse(any(_is_padding_cell(c) for c in perm_row.xpath('./td')))
+        self.assert_table_passes_nu(doc)
+
+
+class TestSpanParsing(TablePipelineTestCase):
+    """WHATWG-style leading-digit span parsing and colspan cap."""
+
+    def test_parse_leading_digits(self):
+        self.assertEqual(tr._parse_int('2px'), 2)
+        self.assertEqual(tr._parse_int('  +12abc'), 12)
+        self.assertEqual(tr._parse_int('  7'), 7)
+        self.assertIsNone(tr._parse_int('px2'))
+        self.assertIsNone(tr._parse_int(''))
+        self.assertEqual(tr._positive_colspan('2px'), 2)
+        self.assertEqual(tr._positive_colspan('100000'), tr.MAX_COLSPAN)
+
+    def test_colspan_2px_normalized_on_cell(self):
+        cell = etree.Element('td', colspan='2px')
+        tr._normalize_cell_spans(cell)
+        self.assertEqual(cell.get('colspan'), '2')
+
+    def test_huge_colspan_capped_on_cell(self):
+        cell = etree.Element('td', colspan='100000')
+        tr._normalize_cell_spans(cell)
+        self.assertEqual(cell.get('colspan'), str(tr.MAX_COLSPAN))
 
 
 class TestZeroSpanNormalization(TablePipelineTestCase):

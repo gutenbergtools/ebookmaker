@@ -20,12 +20,16 @@ style keeps those extra cells from drawing a box, unless an author
 rule uses ``!important``.
 """
 
+import re
+
 from lxml import etree
 
 from libgutenberg.GutenbergGlobals import NS
 from ebookmaker.utils import add_style, xpath
 
 PADDING_STYLE = 'border: none; background: transparent;'
+MAX_COLSPAN = 1000
+_SPAN_DIGITS = re.compile(r'^[ \t\n\r\f\v]*\+?(\d+)')
 
 
 def _local(elem):
@@ -40,12 +44,13 @@ def _children(elem, *localnames):
 
 
 def _parse_int(value):
+    """Parse leading ASCII digits the way WHATWG / Nu treat span attributes."""
     if value is None:
         return None
-    try:
-        return int(str(value).strip())
-    except (TypeError, ValueError):
+    match = _SPAN_DIGITS.match(str(value))
+    if not match:
         return None
+    return int(match.group(1))
 
 
 def _positive_span(value, default=1):
@@ -53,6 +58,13 @@ def _positive_span(value, default=1):
     if parsed is None or parsed < 1:
         return default
     return parsed
+
+
+def _positive_colspan(value, default=1):
+    parsed = _parse_int(value)
+    if parsed is None or parsed < 1:
+        return default
+    return min(parsed, MAX_COLSPAN)
 
 
 def _set_or_drop(elem, attr, value, drop_at=1):
@@ -69,8 +81,12 @@ def _normalize_cell_spans(cell):
         parsed = _parse_int(raw_colspan)
         if parsed is None or parsed < 1:
             _set_or_drop(cell, 'colspan', 1)
-        elif str(parsed) != raw_colspan:
-            cell.set('colspan', str(parsed))
+        else:
+            effective = min(parsed, MAX_COLSPAN)
+            if effective == 1:
+                _set_or_drop(cell, 'colspan', 1)
+            elif str(effective) != raw_colspan.strip():
+                cell.set('colspan', str(effective))
 
     raw_rowspan = cell.get('rowspan')
     if raw_rowspan is None:
@@ -140,7 +156,7 @@ def _form_group(group):
         for cell in _children(tr, 'td', 'th'):
             while slot_taken(col):
                 col += 1
-            colspan = _positive_span(cell.get('colspan'), 1)
+            colspan = _positive_colspan(cell.get('colspan'), 1)
             rowspan = _rowspan_extent(cell, rows_in_group, ri)
             remaining = rows_in_group - ri
             if cell.get('rowspan') != '0':
@@ -160,27 +176,30 @@ def _form_group(group):
                     occupied[(ri + dr, col + dc)] = cell
             col += colspan
 
-        while slot_taken(col):
-            col += 1
+        occupied_cols = {c for (r, c) in occupied if r == ri}
+        width = (max(occupied_cols) + 1) if occupied_cols else 0
         formed.append({
             'tr': tr,
             'group': group,
             'row': ri,
-            'width': col,
+            'width': width,
             'starts': starts,
+            'occupied_cols': occupied_cols,
         })
-    return formed, placements
+    return formed, placements, occupied
 
 
 def _form_table(table):
     groups = _children(table, 'thead', 'tbody', 'tfoot')
     rows = []
     placements = []
+    occupied = {}
     for group in groups:
-        formed, placed = _form_group(group)
+        formed, placed, group_occupied = _form_group(group)
         rows.extend(formed)
         placements.extend(placed)
-    return rows, placements
+        occupied.update(group_occupied)
+    return rows, placements, occupied
 
 
 def _column_markup_slots(table):
@@ -224,7 +243,7 @@ def _decrement_rowspan_across(cell, row_index, removed_index, rows_in_group):
 def _remove_unstarted_rows(table):
     for group in _children(table, 'thead', 'tbody', 'tfoot'):
         while True:
-            formed, placements = _form_group(group)
+            formed, placements, _occupied = _form_group(group)
             empty = [row for row in formed if not row['starts']]
             if not empty:
                 break
@@ -279,7 +298,7 @@ def _collapse_column_markup(table, column_index):
 
 def _collapse_unstarted_columns(table):
     while True:
-        rows, placements = _form_table(table)
+        rows, placements, _occupied = _form_table(table)
         if not rows:
             return
         max_cols = max(row['width'] for row in rows)
@@ -299,15 +318,34 @@ def _collapse_unstarted_columns(table):
 
 
 def _pad_short_rows(table, table_width):
-    rows, _ = _form_table(table)
-    for row in rows:
-        missing = table_width - row['width']
-        if missing <= 0:
-            continue
-        tr = row['tr']
-        for _ in range(missing):
-            td = etree.SubElement(tr, NS.xhtml.td)
-            add_style(td, PADDING_STYLE)
+    for group in _children(table, 'thead', 'tbody', 'tfoot'):
+        formed, placements, occupied = _form_group(group)
+        for row in formed:
+            ri = row['row']
+            tr = row['tr']
+            occupied_cols = set(row['occupied_cols'])
+            missing_cols = [c for c in range(table_width) if c not in occupied_cols]
+            if not missing_cols:
+                continue
+            cell_col = {
+                place['cell']: place['col']
+                for place in placements
+                if place['row'] == ri
+            }
+            children = _children(tr, 'td', 'th')
+            for col in missing_cols:
+                td = etree.Element(NS.xhtml.td)
+                add_style(td, PADDING_STYLE)
+                insert_at = 0
+                for idx, child in enumerate(children):
+                    if cell_col.get(child, table_width) < col:
+                        insert_at = idx + 1
+                    else:
+                        break
+                tr.insert(insert_at, td)
+                children.insert(insert_at, td)
+                occupied_cols.add(col)
+                occupied[(ri, col)] = td
 
 
 def _sync_column_markup(table, table_width):
@@ -331,7 +369,7 @@ def repair_table(table):
     _clamp_rowspans(table)
     _collapse_unstarted_columns(table)
 
-    rows, _ = _form_table(table)
+    rows, _, _ = _form_table(table)
     max_row_width = max((row['width'] for row in rows), default=0)
     table_width = max(max_row_width, _column_markup_width(table))
     if table_width <= 0:
