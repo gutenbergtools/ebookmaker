@@ -70,9 +70,11 @@ def _set_or_drop(elem, attr, value, drop_at=1):
 
 
 def _normalize_span_attr(elem, attr):
-    """Rewrite a span attribute to a capped positive integer, dropping 1."""
+    """Rewrite invalid or out-of-range span attributes; keep explicit ``=\"1\"``."""
     raw = elem.get(attr)
     if raw is None:
+        return
+    if raw.strip() == '1':
         return
     parsed = _parse_int(raw)
     if parsed is None or parsed < 1:

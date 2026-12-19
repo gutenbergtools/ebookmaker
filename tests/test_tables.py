@@ -369,6 +369,24 @@ class TestValidTablesUnchanged(TablePipelineTestCase):
         self.assert_cells_unchanged(table, expected)
         self.assertFalse(any(_is_padding_cell(c) for c in table.xpath('.//td')))
 
+    def test_explicit_span_one_attributes_preserved(self):
+        fragment = '''
+        <table>
+          <colgroup span="1"></colgroup>
+          <colgroup><col span="1"/></colgroup>
+          <tbody>
+            <tr><td colspan="1">A</td><td>B</td></tr>
+          </tbody>
+        </table>'''
+        table = self.pipeline_table(fragment)
+        self.assert_valid_repaired_table(table)
+        bare_cg = table.xpath('./colgroup[not(col)]')[0]
+        self.assertEqual(bare_cg.get('span'), '1')
+        col = table.xpath('./colgroup[col]/col')[0]
+        self.assertEqual(col.get('span'), '1')
+        first_cell = table.xpath('./tbody/tr/td')[0]
+        self.assertEqual(first_cell.get('colspan'), '1')
+
     def test_colgroup_and_cols(self):
         fragment = '''
         <table>
