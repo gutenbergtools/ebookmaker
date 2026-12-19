@@ -22,8 +22,10 @@ from lxml import etree
 
 from bs4 import BeautifulSoup, Comment, NavigableString, Tag
 from bs4.formatter import EntitySubstitution, HTMLFormatter
+from cssutils.tokenize2 import Tokenizer
 
 
+from libgutenberg import MediaTypes
 from libgutenberg.GutenbergGlobals import make_url_relative, NS
 from libgutenberg.Logger import critical, info, debug, warning, error
 from libgutenberg.MediaTypes import mediatypes as mt
@@ -32,7 +34,7 @@ from ebookmaker import parsers
 from ebookmaker.CommonCode import (csv_escape, EbookAltText, EbookmakerBadFileException,
                                    filesdir, Options, pgnum_from_url)
 from ebookmaker.utils import add_class, add_style, css_len, replace_elements, xpath
-from . import HTMLParserBase
+from . import CSSParser, HTMLParserBase, ImageParser
 from .boilerplate import mark_soup
 
 options = Options()
@@ -197,6 +199,8 @@ class Parser(HTMLParserBase):
     def __init__(self, attribs=None):
         super().__init__(attribs=attribs)
         self.added_classes = set()
+        self.inline_background_images = {}
+        self._epub3_inline_styles = {}
         self.seen_ids = set()
         self.alter = EbookAltText(pgnum_from_url(attribs.orig_url))
 
@@ -730,6 +734,85 @@ class Parser(HTMLParserBase):
                     error("empty document")
 
 
+    @staticmethod
+    def _background_image_tokens(style, parser, tokenizer):
+        """Yield each parsed background URI with its exact token span in CSS."""
+        declarations = parser.parseStyle(style)
+        starts = [0] + [m.end() for m in re.finditer(r'\n', style)]
+        tokens = {(line, col): raw for kind, raw, line, col in tokenizer.tokenize(style)
+                  if kind == 'URI'}
+        for prop in declarations.getProperties('background-image', all=True):
+            for item in prop.propertyValue.seq:
+                if getattr(item.value, 'type', None) == 'URI':
+                    pos = (item.line, item.col)
+                    raw = tokens.get(pos)
+                    if raw is not None:
+                        start = starts[item.line - 1] + item.col - 1
+                        if style.startswith(raw, start):
+                            yield start, raw, item.value
+
+
+    def _find_inline_background_images(self):
+        """Collect local CSS images and repair only tokens that lxml truncates."""
+        base = self.attribs.url
+        if not base.startswith('file:///') or xpath(self.xhtml, '//xhtml:base[@href]'):
+            return {}, {}
+
+        def lxml_spelling(token):
+            probe = lxml.html.Element('div', style=token)
+            raw = next((url.strip() for _, attr, url, _ in probe.iterlinks() if attr == 'style'), '')
+            href = raw
+            if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in ("'", '"'):
+                href = raw[1:-1]
+            return raw, href
+
+        images, repairs = {}, {}
+        parser = CSSParser.cssutils.CSSParser(validate=False)
+        tokenizer = Tokenizer()
+        for elem in xpath(self.xhtml, '//xhtml:*[@style]'):
+            style = elem.get('style')
+            if 'background-image' not in style.lower():
+                continue
+            edits = []
+            for start, token, value in self._background_image_tokens(style, parser, tokenizer):
+                try:
+                    ref = urllib.parse.urlsplit(value.uri)
+                except ValueError:
+                    continue
+                path = urllib.parse.unquote(ref.path)
+                if (ref.scheme or ref.netloc or ref.query or not path
+                        or path.startswith('/') or '\\' in path or '..' in path.split('/')):
+                    continue
+                if MediaTypes.guess_type(urllib.parse.urljoin(base, ref.path)) not in ImageParser.mediatypes:
+                    continue
+                raw, href = lxml_spelling(token)
+                if href != value.uri:
+                    # Quoted filenames can contain a ')' that lxml mistakes for
+                    # the end of a padded url(). Normalize the entire CSS token.
+                    normalized = value.cssText
+                    raw, href = lxml_spelling(normalized)
+                    if href != value.uri:
+                        continue
+                    edits.append((start, token, normalized))
+                images[urllib.parse.urljoin(base, raw)] = urllib.parse.urljoin(base, value.uri)
+            if edits:
+                for start, token, replacement in sorted(edits, reverse=True):
+                    style = style[:start] + replacement + style[start + len(token):]
+                probe = lxml.html.Element('div', style=style)
+                probe.make_links_absolute(base_url=base)
+                repairs[elem] = probe.get('style')
+        return images, repairs
+
+
+    def prepare_epub3_inline_styles(self):
+        """Apply URL repairs to the EPUB3 tree, leaving the parser cache alone."""
+        if self._epub3_inline_styles:
+            for index, elem in enumerate(xpath(self.xhtml, '//xhtml:*[@style]')):
+                old, new = self._epub3_inline_styles.get(index, (None, None))
+                if elem.get('style') == old:
+                    elem.set('style', new)
+
+
     def pre_parse(self, parser=None):
         """
         Pre-parse a html ebook.
@@ -836,10 +919,25 @@ class Parser(HTMLParserBase):
 
         self._fix_anchors() # needs relative paths
 
+        self.inline_background_images, style_repairs = self._find_inline_background_images()
         self.xhtml.make_links_absolute(base_url=self.attribs.url)
+        original_styles = {elem: elem.get('style') for elem in style_repairs}
 
         self._to_xhtml11()
         self._make_coverpage_link()
+
+        if style_repairs:
+            # Keep repairs separate from the existing XHTML. Other writers
+            # share the parser cache, and XHTML cleanup can prepend styles.
+            for index, elem in enumerate(xpath(self.xhtml, '//xhtml:*[@style]')):
+                if elem in style_repairs:
+                    old, new = original_styles[elem], style_repairs[elem]
+                    current = elem.get('style')
+                    if current == old:
+                        self._epub3_inline_styles[index] = current, new
+                    elif old and current.count(old.strip(' ;')) == 1:
+                        repaired = current.replace(old.strip(' ;'), new.strip(' ;'), 1)
+                        self._epub3_inline_styles[index] = current, repaired
 
         debug("Done parsing %s", self.attribs.url)
 

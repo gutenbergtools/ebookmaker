@@ -124,7 +124,13 @@ class Spider:
 
             # look for more documents to add to the queue
             # debug("Requesting iterlinks for: %s ..." % url)
-            for url, elem in parser.iterlinks():
+            inline_background_images = getattr(parser, 'inline_background_images', None)
+            if self.jobtype == 'epub3.images' and inline_background_images:
+                parser.prepare_epub3_inline_styles()
+                links = parser.iterlinks(inline_background_images=inline_background_images)
+            else:
+                links = parser.iterlinks()
+            for url, elem in links:
                 counter += 1
                 url = urllib.parse.urldefrag(url)[0]
                 if url == parser.attribs.url or url in self.parsed_urls:
