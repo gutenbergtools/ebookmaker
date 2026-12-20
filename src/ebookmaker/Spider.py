@@ -181,7 +181,7 @@ class Spider:
                         self.enqueue(queue, depth, new_attribs, False)
                     else:
                         error(f"{url} is not a supported image type")
-                elif tag == NS.xhtml.link:
+                elif tag == NS.xhtml.link and self.is_included_url(new_attribs):
                     if new_attribs.rel.intersection(('stylesheet', 'icon')):
                         self.enqueue(queue, depth, new_attribs, False)
                     else:
