@@ -150,8 +150,6 @@ def check_cover_size(p):
             return True
 
         p_url = p.url if hasattr(p, 'url') else ''
-        warning("coverpage candidate %s is too small (%d x %d)" %
-                (p_url, dimen[0], dimen[1]))
     return False
 
 
