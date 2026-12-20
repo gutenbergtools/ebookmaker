@@ -38,7 +38,8 @@ OPS_AUDIO_MEDIATYPES = set((
 
 options = Options()
 
-RE_PGLINK = re.compile(r'^https?://(www.|)(gutenberg|pglaf|pgdp).org(\W|$)', re.I)
+RE_PGLINK = re.compile(r'^https?://(www.|)(gutenberg|pglaf).org(\W|$)', re.I)
+RE_DPLINK = re.compile(r'^https?://(www.|)(pgdp).net(\W|$)', re.I)
 
 class Spider:
     """ A very rudimentary web spider. """
@@ -205,7 +206,7 @@ class Spider:
 
         if is_doc:
             if not self.is_included_url(attribs):
-                if attribs.url and RE_PGLINK.search(attribs.url):
+                if attribs.url and (RE_PGLINK.search(attribs.url) or RE_DPLINK.search(attribs.url)):
                     info('PG link in %s: %s', attribs.referrer, attribs.url)
                 else: 
                     warning('External link in %s: %s', attribs.referrer, attribs.url)
