@@ -782,7 +782,7 @@ class Writer(writers.HTMLishWriter):
     VALIDATOR = 'EPUB_VALIDATOR'
 
     @staticmethod
-    def strip_pagenumbers(xhtml, strip_classes):
+    def strip_pagenumbers(xhtml, strip_classes, *, preserve_pagebreaks=False):
         """ Strip dp page numbers.
 
         Rationale: DP implements page numbers either with float or
@@ -793,9 +793,11 @@ class Writer(writers.HTMLishWriter):
         middle of the text.
 
         To still keep links working, we replace all page number
-        contraptions we can find with empty flow elements while keeping all the link anchors
-
+        contraptions we can find with empty flow elements while keeping all the link anchors.
+        Return the authors' page-break titles for EPUB3 to restore after building navigation.
         """
+
+        authored_titles = {}
 
         # look for elements with a class that is in strip_classes
 
@@ -825,8 +827,18 @@ class Writer(writers.HTMLishWriter):
                 if elem.getparent().tag != NS.xhtml.body:
                     if not elem.tag == NS.xhtml.a:
                         elem.tag = NS.xhtml.span
+                        keep = parsers.COREATTRS
+                        # A referenced label can be emptied below or left in another
+                        # EPUB chunk. Do not promote that marker with a changed name.
+                        if (preserve_pagebreaks and class_ in DP_PAGENUMBER_CLASSES
+                                and elem.get('role', '').split()[:1] == ['doc-pagebreak']
+                                and not elem.get('aria-labelledby', '').strip()):
+                            keep = keep + ['role', 'aria-label', 'aria-labelledby', 'aria-hidden']
+                            title = elem.get('title')
+                            if title and title.strip():
+                                authored_titles[elem] = title
                         for attr in elem.attrib:
-                            if attr not in parsers.COREATTRS:
+                            if attr not in keep:
                                 del elem.attrib[attr]
 
                 for sub_elem in elem.xpath(".//*"):
@@ -865,6 +877,7 @@ class Writer(writers.HTMLishWriter):
                 info("%d elements having class %s have been rewritten." %
                         (count, class_))
 
+        return authored_titles
 
     @staticmethod
     def insert_root_div(xhtml):
