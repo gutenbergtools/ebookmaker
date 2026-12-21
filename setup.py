@@ -42,10 +42,12 @@ if __name__ == "__main__":
             'roman',
             'requests',
             'six>=1.4.1',
+            'psycopg2-binary',
             'libgutenberg[covers]>=0.11.7',
             'cchardet==2.2.0a2',
             'beautifulsoup4',
             'html5lib',
+            'sqlalchemy<2.1',
         ],
     
         package_data = {
