@@ -1,10 +1,12 @@
-0.14.8 December 20, 2026
+0.14.9 December 21, 2026
 - tested with py 3.12
     - pinned sqlalchemy version due to psycopg2 incompatibility
 - fixed a job test
 - removed a spurious "cover too small" warning
-- fixed a missing include test
-- fixed an erroneous pgdp url
+- fixed a missing include test 
+- extended include restrictions
+- consider symlinks in queing
+- fixed erroneous pgdp and pg urls s
 
 
 0.14.7 November 13, 2026
