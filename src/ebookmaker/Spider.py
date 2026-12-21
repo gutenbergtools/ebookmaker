@@ -128,6 +128,7 @@ class Spider:
             for url, elem in parser.iterlinks():
                 counter += 1
                 url = urllib.parse.urldefrag(url)[0]
+                url = 'file://' + os.path.realpath(url[7:]) if url.startswith('file://') else url
                 if url == parser.attribs.url or url in self.parsed_urls:
                     continue
                 if elem.get('rel') == 'nofollow' and self.jobtype in ('epub.images', 'epub3.images'):
