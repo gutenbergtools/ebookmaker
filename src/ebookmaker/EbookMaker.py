@@ -27,7 +27,7 @@ import sys
 from six.moves import cPickle
 
 from libgutenberg.GutenbergGlobals import SkipOutputFormat
-from libgutenberg.DublinCore import PGDCObject
+from libgutenberg.DublinCoreMapping import DublinCoreObject
 import libgutenberg.GutenbergGlobals as gg
 from libgutenberg.Logger import critical, debug, info, warning, error, exception
 from libgutenberg import Logger, DublinCore
@@ -150,8 +150,6 @@ def check_cover_size(p):
             return True
 
         p_url = p.url if hasattr(p, 'url') else ''
-        warning("coverpage candidate %s is too small (%d x %d)" %
-                (p_url, dimen[0], dimen[1]))
     return False
 
 
@@ -215,7 +213,7 @@ def get_dc(job):
             raise Exception(f'the file {job.url} could not be found or was unparsable')
 
     if options.is_job_queue:
-        dc = PGDCObject()
+        dc = DublinCoreObject()
         dc.load_from_database(job.ebook)
         dc.source = job.source
         dc.opf_identifier = job.opf_identifier
