@@ -38,8 +38,8 @@ OPS_AUDIO_MEDIATYPES = set((
 
 options = Options()
 
-RE_PGLINK = re.compile(r'^https?://(www.|)(gutenberg|pglaf).org(\W|$)', re.I)
-RE_DPLINK = re.compile(r'^https?://(www.|)(pgdp).net(\W|$)', re.I)
+RE_PGLINK = re.compile(r'^https?://(www\.|)(gutenberg|pglaf)\.org(\W|$)', re.I)
+RE_DPLINK = re.compile(r'^https?://(www\.|)(pgdp)\.net(\W|$)', re.I)
 
 class Spider:
     """ A very rudimentary web spider. """

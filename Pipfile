@@ -16,3 +16,5 @@ lxml = ">=6.0.0"
 beautifulsoup4 = "*"
 idna = "*"
 ebookmaker = {path = ".", editable = true}
+wheel = "*"
+setuptools = "*"
