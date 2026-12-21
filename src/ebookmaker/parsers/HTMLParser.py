@@ -34,6 +34,7 @@ from ebookmaker.CommonCode import (csv_escape, EbookAltText, EbookmakerBadFileEx
 from ebookmaker.utils import add_class, add_style, css_len, replace_elements, xpath
 from . import HTMLParserBase
 from .boilerplate import mark_soup
+from .table_repair import repair_tables
 
 options = Options()
 
@@ -428,6 +429,9 @@ class Parser(HTMLParserBase):
         for th in xpath(self.xhtml, "//xhtml:th[not(normalize-space())]"):
             # these should be td instead
             th.tag = NS.xhtml.td
+
+        # repair ragged / invalid HTML5 table grids (issue #368)
+        repair_tables(self.xhtml)
 
         # move lang to xml:lang
 
