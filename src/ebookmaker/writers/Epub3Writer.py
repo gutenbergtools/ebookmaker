@@ -656,6 +656,30 @@ class Writer(EpubWriter.Writer):
             raise
 
 
+    @staticmethod
+    def rewrite_inline_background_links(xhtml, sources, image_filenames, redirect, idmap):
+        """Rewrite packaged background image URLs without reformatting CSS."""
+        def remap(url):
+            path, fragment = urllib.parse.urldefrag(url)
+            path = redirect(path)
+            return idmap.get(path, path), fragment
+
+        def with_fragment(url, fragment):
+            return url + '#' + fragment if fragment else url
+
+        image_links = {}
+        for raw, intended in sources.items():
+            image, fragment = remap(intended)
+            if image in image_filenames:
+                image_links[with_fragment(*remap(raw))] = with_fragment(image_filenames[image], fragment)
+
+        if image_links:
+            for elem, attribute, url, start in xhtml.iterlinks():
+                if attribute == 'style' and url in image_links:
+                    style = elem.get('style')
+                    elem.set('style', style[:start] + image_links[url] + style[start + len(url):])
+
+
     def build(self, job):
         """ Build epub """
 
@@ -665,6 +689,7 @@ class Writer(EpubWriter.Writer):
         css_count = 0
         boilerplate_done = False
         idmap = {}
+        image_filenames = {}
 
         # add CSS parsers
         self.add_external_css(job.spider, None, PRIVATE_CSS, 'pgepub.css')
@@ -690,6 +715,7 @@ class Writer(EpubWriter.Writer):
                     if unsized_url != p.attribs.url:
                         idmap[unsized_url] = p.attribs.url
                     parserlist.append(np)
+                    image_filenames[np.attribs.url] = self.url2filename(np.attribs.url)
 
             for p in job.spider.parsers:
                 if p.mediatype() in OPS_CONTENT_DOCUMENTS:
@@ -732,6 +758,11 @@ class Writer(EpubWriter.Writer):
 
                         self.html_for_epub3(xhtml)
                         xhtml.make_links_absolute(base_url=p.attribs.url)
+                        sources = getattr(p, 'inline_background_images', None)
+                        if sources:
+                            self.rewrite_inline_background_links(
+                                xhtml, sources, image_filenames, job.spider.redirect, idmap
+                            )
 
                         # build up TOC
                         # has side effects on xhtml

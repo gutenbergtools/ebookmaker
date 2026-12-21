@@ -414,7 +414,7 @@ class HTMLParserBase(ParserBase):
         return charset
 
 
-    def iterlinks(self):
+    def iterlinks(self, *, inline_background_images=None):
         """ Return all links in document. """
 
         # To keep an image even in non-image build specify
@@ -426,7 +426,11 @@ class HTMLParserBase(ParserBase):
 
         # iterate links
 
-        for (elem, dummy_attribute, url, dummy_pos) in self.xhtml.iterlinks():
+        for (elem, attribute, url, dummy_pos) in self.xhtml.iterlinks():
+            if attribute == 'style' and inline_background_images and url in inline_background_images:
+                # Treat the reference as CSS media, not as a link from e.g. <a>.
+                elem = em.style()
+                url = inline_background_images[url]
             yield url, elem
 
 
