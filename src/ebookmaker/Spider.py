@@ -159,36 +159,38 @@ class Spider:
                     elem.attrib['id'] = new_attribs.id
    
                 tag = elem.tag
-                if tag == NS.xhtml.a:
-                    if self.is_image(new_attribs) and self.is_included_url(new_attribs) and \
-                            self.is_included_mediatype(new_attribs) and \
-                            self.jobtype in ('epub.images', 'epub3.images'):
-                        # need to wrap an image
-                        wrapper_parser = parsers.WrapperParser.Parser(new_attribs)
-                        if wrapper_parser.attribs.url not in self.parsed_urls:
-                            ParserFactory.parsers[wrapper_parser.attribs.url] = wrapper_parser
-                            self.parsers.append(wrapper_parser)
-                            self.parsed_urls.add(wrapper_parser.attribs.url)
-                        
-                        elem.set('href', wrapper_parser.attribs.url)
-                        new_attribs.referrer = wrapper_parser.attribs.url
-                        elem.set('title', wrapper_parser.attribs.title)
-                        self.enqueue(queue, depth + 1, new_attribs, False)
-                    else:
-                        self.enqueue(queue, depth + 1, new_attribs, True)
-                        
-                elif tag in (NS.xhtml.img, NS.xhtml.style, NS.xhtml.math):
-                    if tag == NS.xhtml.style or self.is_image(new_attribs):
+                # restrict visited files to the directory of the base url
+                if self.is_included_url(new_attribs):
+                    if tag == NS.xhtml.a:
+                        if self.is_image(new_attribs) and \
+                                self.is_included_mediatype(new_attribs) and \
+                                self.jobtype in ('epub.images', 'epub3.images'):
+                            # need to wrap an image
+                            wrapper_parser = parsers.WrapperParser.Parser(new_attribs)
+                            if wrapper_parser.attribs.url not in self.parsed_urls:
+                                ParserFactory.parsers[wrapper_parser.attribs.url] = wrapper_parser
+                                self.parsers.append(wrapper_parser)
+                                self.parsed_urls.add(wrapper_parser.attribs.url)
+                            
+                            elem.set('href', wrapper_parser.attribs.url)
+                            new_attribs.referrer = wrapper_parser.attribs.url
+                            elem.set('title', wrapper_parser.attribs.title)
+                            self.enqueue(queue, depth + 1, new_attribs, False)
+                        else:
+                            self.enqueue(queue, depth + 1, new_attribs, True)
+                            
+                    elif tag in (NS.xhtml.img, NS.xhtml.style, NS.xhtml.math):
+                        if tag == NS.xhtml.style or self.is_image(new_attribs):
+                            self.enqueue(queue, depth, new_attribs, False)
+                        else:
+                            error(f"{url} is not a supported image type")
+                    elif tag == NS.xhtml.link:
+                        if new_attribs.rel.intersection(('stylesheet', 'icon')):
+                            self.enqueue(queue, depth, new_attribs, False)
+                        else:
+                            self.enqueue(queue, depth + 1, new_attribs, True)
+                    elif tag in (NS.xhtml.object, NS.xhtml.source):
                         self.enqueue(queue, depth, new_attribs, False)
-                    else:
-                        error(f"{url} is not a supported image type")
-                elif tag == NS.xhtml.link and self.is_included_url(new_attribs):
-                    if new_attribs.rel.intersection(('stylesheet', 'icon')):
-                        self.enqueue(queue, depth, new_attribs, False)
-                    else:
-                        self.enqueue(queue, depth + 1, new_attribs, True)
-                elif tag in (NS.xhtml.object, NS.xhtml.source):
-                    self.enqueue(queue, depth, new_attribs, False)
 
         debug("End of retrieval")
 
