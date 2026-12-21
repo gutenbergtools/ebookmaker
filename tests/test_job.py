@@ -12,7 +12,6 @@ import unittest
 
 from libgutenberg import Logger
 from libgutenberg.Logger import debug
-from libgutenberg.DublinCore import PGDCObject
 
 import ebookmaker
 from ebookmaker import CommonCode, ParserFactory
