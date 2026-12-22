@@ -580,19 +580,22 @@ class HTMLParserBase(ParserBase):
 
                 #join consecutive headers
                 aria_label = header.get('aria-label')
-                next = header.getnext()
-                while next is not None and next.tag == header.tag:
-                    next_text = get_header_text(next)
-                    if aria_label is not None or next.get('aria-label') is not None:
+                next_header = header.getnext()
+                while next_header is not None and next_header.tag == header.tag:
+                    next_text = get_header_text(next_header)
+                    next_label = next_header.get('aria-label')
+                    next_header = next_header.getnext()
+                    if not next_text:
+                        # A suppressed heading must not contribute a spoken segment.
+                        continue
+                    if aria_label is not None or next_label is not None:
                         # Empty labels do not replace a heading's accessible
                         # name. Keep its visible text in a combined entry too.
                         label = aria_label if aria_label and aria_label.strip() else text
-                        next_label = next.get('aria-label')
                         if not next_label or not next_label.strip():
                             next_label = next_text
                         aria_label = (label + ' ' + next_label).strip()
                     text = (text + ' ' + next_text).strip()
-                    next = next.getnext()
 
                 # if <h*> is first element of a <div> use <div> instead
                 parent = header.getparent()

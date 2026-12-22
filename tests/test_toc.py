@@ -90,6 +90,17 @@ class TestTocLabels(unittest.TestCase):
         self.assertEqual(self.toc('<h2 title="" aria-label="Hidden">Heading</h2>'), [])
         self.assertEqual(self.toc('<h2 aria-label="Author">by Someone</h2>'), [])
 
+    def test_combined_headings_omit_suppressed_segments(self):
+        for heading, spoken in [
+            ('<h2>Part one</h2>', None),
+            ('<h2 aria-label="First part">Part one</h2>', 'First part Overview'),
+        ]:
+            with self.subTest(heading=heading):
+                link, = self.links(self.toc(
+                    heading + '<h2 title="" aria-label="Hidden">Skip me</h2><h2>Overview</h2>'
+                ))
+                self.assertEqual((link.text, link.get('aria-label')), ('Part one Overview', spoken))
+
     def test_combined_blank_segments_fall_back_to_visible_captions(self):
         for blank in ('', '   '):
             for headings, visible, spoken in [
