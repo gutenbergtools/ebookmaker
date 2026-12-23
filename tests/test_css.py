@@ -3,18 +3,12 @@
 '''
 run this with
 python -m unittest -v tests.test_css
-
-Regression test for https://github.com/gutenbergtools/ebookmaker/issues/352
-HTMLWriter serializes CSS with cssutils.ser.prefs.validOnly = True, so any
-value cssutils considers invalid is silently dropped from the output.
-cssutils' built-in CSS 2.1 profile doesn't know CSS3 length units like ch,
-so CSSParser redefines the `length` macro to include them.
 '''
 
 import unittest
 
 # importing HTMLWriter sets cssutils.ser.prefs.validOnly = True, as in production
-from ebookmaker.writers import HTMLWriter  # pylint: disable=unused-import
+from ebookmaker.writers import HTMLWriter
 from ebookmaker.parsers.CSSParser import Parser
 
 
