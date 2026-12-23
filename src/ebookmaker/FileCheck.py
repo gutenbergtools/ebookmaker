@@ -23,10 +23,13 @@ from magika import Magika
 
 from ebookmaker.CommonCode import EbookmakerBadFileException
 
-# PG .txt is not always labeled txt, and .mxl is a zip.
-# Magika omits some equivalent extensions that ebookmaker already accepts.
-TEXT_EXTENSIONS = {'txt', 'htm', 'html', 'xhtml', 'rst', 'css', 'svg'}
-ALIASES = {'jfif': {'jpg', 'jpeg'}, 'midi': {'mid'}, 'oga': {'ogg'}}
+# PG .txt is not always labeled txt. Magika omits some equivalent extensions
+# that ebookmaker already accepts, and may call a compressed MusicXML file a jar.
+TEXT_EXTENSIONS = {'txt', 'htm', 'html', 'xhtml', 'rst', 'css', 'svg', 'xml', 'md'}
+ALIASES = {
+    'jfif': {'jpg', 'jpeg'}, 'midi': {'mid'}, 'oga': {'ogg'},
+    'mobile': {'html', 'htm', 'xhtml', 'xht'}, 'musicxml': {'xml'},
+}
 PHP_TAG = re.compile(br'<\?(?:php|=)', re.IGNORECASE)
 
 
@@ -58,7 +61,7 @@ def check_bytes(data, name):
     if allowed & ALIASES.get(ext, set()):
         allowed.add(ext)
     text_ok = result.output.is_text and ext in TEXT_EXTENSIONS
-    mxl_ok = ext == 'mxl' and label == 'zip'
+    mxl_ok = ext == 'mxl' and label in {'zip', 'jar'}
     if label == 'php' or (ext and allowed and ext not in allowed and not text_ok and not mxl_ok):
         raise EbookmakerBadFileException(
             'File contents (%s) do not match the extension: %s' % (label, name))

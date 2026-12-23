@@ -32,6 +32,7 @@ class TestFileCheck(unittest.TestCase):
         with open(JPEG, 'rb') as fp:
             check_bytes(fp.read(), 'cover.jfif')
         check_bytes(b'MThd\x00\x00\x00\x06\x00\x00\x00\x01\x00\x60', 'tune.midi')
+        check_bytes(b'<?xml version="1.0"?><score-partwise/>', 'score.musicxml')
 
     def test_jpeg_named_png_is_rejected(self):
         with open(JPEG, 'rb') as fp:
