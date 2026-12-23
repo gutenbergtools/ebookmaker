@@ -45,6 +45,7 @@ if __name__ == "__main__":
             'psycopg2-binary',
             'libgutenberg[covers]>=0.11.7',
             'cchardet==2.2.0a2',
+            'magika>=1.0.2,<2',
             'beautifulsoup4',
             'html5lib',
             'sqlalchemy<2.1',
