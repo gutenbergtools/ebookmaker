@@ -191,7 +191,8 @@ class Spider:
                             self.enqueue(queue, depth + 1, new_attribs, True)
                     elif tag in (NS.xhtml.object, NS.xhtml.source):
                         self.enqueue(queue, depth, new_attribs, False)
-
+                else:
+                    warning(f'{new_attribs.url} is not included')
         debug("End of retrieval")
 
         # rewrite redirected urls
