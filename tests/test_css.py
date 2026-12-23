@@ -15,7 +15,7 @@ import unittest
 
 # importing HTMLWriter sets cssutils.ser.prefs.validOnly = True, as in production
 from ebookmaker.writers import HTMLWriter  # pylint: disable=unused-import
-from ebookmaker.parsers.CSSParser import Parser, cssutils
+from ebookmaker.parsers.CSSParser import Parser
 
 
 def serialize(css):
@@ -25,10 +25,6 @@ def serialize(css):
 
 
 class TestCssUnits(unittest.TestCase):
-
-    def test_valid_only_is_on(self):
-        # the other tests only mean something if invalid CSS gets dropped
-        self.assertTrue(cssutils.ser.prefs.validOnly)
 
     def test_css3_length_units_are_kept(self):
         for value in ['4ch', '2rem', '30vw', '50vh', '10vmin', '10vmax', '1.5ch', '0']:
@@ -47,10 +43,7 @@ class TestCssUnits(unittest.TestCase):
                 self.assertIn('padding-right: %s' % value, out)
 
     def test_invalid_unit_is_dropped(self):
+        # the other tests only mean something if invalid CSS gets dropped
         out = serialize('p { padding-right: 4foo; text-align: right; }')
         self.assertNotIn('4foo', out)
         self.assertIn('text-align: right', out)
-
-
-if __name__ == '__main__':
-    unittest.main()
