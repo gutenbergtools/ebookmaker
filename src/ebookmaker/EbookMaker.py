@@ -44,7 +44,7 @@ from ebookmaker.CommonCode import Options, dir_from_url, find_candidates
 from ebookmaker.Version import VERSION
 
 options = Options()
-
+RE_DOTDOT = re.compile(r'/(\.\./)+')
 # store paths for system utilities in CONFIG_FILES[0]
 # store default command line args in [default_args] section of CONFIG_FILES[1]
 CONFIG_FILES = ['/etc/ebookmaker.conf', os.path.expanduser('~/.ebookmaker')]
@@ -588,6 +588,7 @@ def main():
 
     dc = None
     for job in job_queue:
+        job.url = RE_DOTDOT.sub('/', job.url)
         try:
             debug('Job starting for type %s from %s', job.type, job.url)
             Logger.ebook = job.ebook
