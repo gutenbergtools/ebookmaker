@@ -40,10 +40,10 @@ class TestFileCheck(unittest.TestCase):
         with self.assertRaises(EbookmakerBadFileException):
             check_bytes(data, 'cover.png')
 
-    def test_php_and_utf16_are_rejected(self):
-        with self.assertRaises(EbookmakerBadFileException):
-            check_bytes(b'<html><body><?php echo 1; ?></body></html>', 'book.html')
-        with self.assertRaises(EbookmakerBadFileException):
-            check_bytes(b'<html><body><?= 1 ?></body></html>', 'book.html')
+    def test_utf16_is_rejected(self):
         with self.assertRaises(EbookmakerBadFileException):
             check_bytes('UTF-16 text.\n'.encode('utf-16'), 'book.txt')
+
+    def test_text_that_quotes_php_code_is_accepted(self):
+        check_bytes(b'A PHP script starts with <?php and ends with ?>.\n', 'manual.txt')
+        check_bytes(b'<html><body><pre><?php echo 1; ?></pre></body></html>', 'manual.html')

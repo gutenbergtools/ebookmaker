@@ -14,7 +14,6 @@ Validate book files from their contents using Magika.
 """
 
 import os
-import re
 from functools import lru_cache
 
 from six.moves import urllib
@@ -30,7 +29,6 @@ ALIASES = {
     'jfif': {'jpg', 'jpeg'}, 'midi': {'mid'}, 'oga': {'ogg'},
     'mobile': {'html', 'htm', 'xhtml', 'xht'}, 'musicxml': {'xml'},
 }
-PHP_TAG = re.compile(br'<\?(?:php|=)', re.IGNORECASE)
 
 
 @lru_cache(None)
@@ -62,9 +60,9 @@ def check_bytes(data, name):
         allowed.add(ext)
     text_ok = result.output.is_text and ext in TEXT_EXTENSIONS
     mxl_ok = ext == 'mxl' and label in {'zip', 'jar'}
-    if label == 'php' or (ext and allowed and ext not in allowed and not text_ok and not mxl_ok):
+    if ext and allowed and ext not in allowed and not text_ok and not mxl_ok:
         raise EbookmakerBadFileException(
             'File contents (%s) do not match the extension: %s' % (label, name))
-    if result.output.is_text and (b'\x00' in data or PHP_TAG.search(data)):
+    if result.output.is_text and b'\x00' in data:
         raise EbookmakerBadFileException(
             'File contents do not match the extension: %s' % name)
