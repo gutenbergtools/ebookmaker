@@ -19,7 +19,8 @@ CSS_FOR_HEADER = '''
     display: block;
     margin-top: 1em;
     margin-bottom: 1em;
-    margin-left: 2em;
+    margin-left: 1.2em;
+    margin-right: 1.2em;
 }
 #pg-footer div.agate {
     font-size: 90%;
