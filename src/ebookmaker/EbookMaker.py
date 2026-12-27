@@ -583,12 +583,12 @@ def main():
             job = CommonCode.Job(type_)
             job.url = options.url
             job.ebook = options.ebook
+            job.url = RE_DOTDOT.sub('/', job.url)
             job.outputdir = options.outputdir
             job_queue.append(job)
 
     dc = None
     for job in job_queue:
-        job.url = RE_DOTDOT.sub('/', job.url)
         try:
             debug('Job starting for type %s from %s', job.type, job.url)
             Logger.ebook = job.ebook
