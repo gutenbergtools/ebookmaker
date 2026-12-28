@@ -171,7 +171,7 @@ class ParserFactory:
                 critical('Missing file: %s' % url)
             except IsADirectoryError:
                 critical('Missing file is a directory: %s' % url)
-            return False
+            return None
 
         if re.search(r'^([a-zA-z]:|/)', url):
             fp = open_file_from_path(url)
