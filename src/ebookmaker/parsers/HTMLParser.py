@@ -30,7 +30,7 @@ from libgutenberg.MediaTypes import mediatypes as mt
 
 from ebookmaker import parsers
 from ebookmaker.CommonCode import (csv_escape, EbookAltText, EbookmakerBadFileException,
-                                   filesdir, Options, pgnum_from_url)
+                                   filesdir, Options)
 from ebookmaker.utils import add_class, add_style, css_len, replace_elements, xpath
 from . import HTMLParserBase
 from .boilerplate import mark_soup
@@ -198,7 +198,7 @@ class Parser(HTMLParserBase):
         super().__init__(attribs=attribs)
         self.added_classes = set()
         self.seen_ids = set()
-        self.alter = EbookAltText(pgnum_from_url(attribs.orig_url))
+        self.alter = EbookAltText(options.ebook or 0)
 
 
 

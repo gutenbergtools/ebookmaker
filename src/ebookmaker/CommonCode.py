@@ -187,12 +187,6 @@ RE_SIMPATH = re.compile(r'^\d/')
 RE_PGNUM = re.compile(r'/(\d\d+/.*)')
 RE_FATNUM = re.compile(r'/(\d\d+)/')
 
-def pgnum_from_url(url):
-    longest = '0'
-    for num in  RE_FATNUM.findall(url):
-        longest = num if len(num) > len(longest) else longest
-    return longest
-
 def filesdir():
     if hasattr(options.config, 'FILESDIR'):
         if not options.config.FILESDIR[-1] == '/':
@@ -275,14 +269,19 @@ ALTTEXT_DIR = os.path.join(PRIVATE, 'logs', 'alt')
 
 class EbookAltText:
     _alt_map = None
+    _checked = False
 
     def __init__(self, ebook):
+        self._checked = True
+        if self._checked:
+            return self._alt_map
         self._alt_map = self._fetch_from_file(ebook)
         if self._alt_map:
             return
         self._alt_map = self._fetch_from_altpoet(ebook)
         if self._alt_map:
             return
+        
 
     @staticmethod
     def _fetch_from_file(ebook):
