@@ -29,7 +29,7 @@ from libgutenberg.Logger import critical, info, debug, warning, error
 from libgutenberg.MediaTypes import mediatypes as mt
 
 from ebookmaker import parsers
-from ebookmaker.CommonCode import (csv_escape, EbookAltText, EbookmakerBadFileException,
+from ebookmaker.CommonCode import (csv_escape, ebook_alt_text, EbookmakerBadFileException,
                                    filesdir, Options)
 from ebookmaker.utils import add_class, add_style, css_len, replace_elements, xpath
 from . import HTMLParserBase
@@ -198,7 +198,6 @@ class Parser(HTMLParserBase):
         super().__init__(attribs=attribs)
         self.added_classes = set()
         self.seen_ids = set()
-        self.alter = EbookAltText(options.ebook or 0)
 
 
 
@@ -524,8 +523,8 @@ class Parser(HTMLParserBase):
         # process img tags
         for elem in xpath(self.xhtml, "//xhtml:img"):
             id_ = elem.get('id')
-            if self.alter.get(id_) != None:  # it's None if there is no mapping
-                alt = self.alter.get(id_)
+            alt = ebook_alt_text.get(options.ebook or 0, id_)
+            if alt:  
                 elem.attrib['alt'] = alt
                 continue
 

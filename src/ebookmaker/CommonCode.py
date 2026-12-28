@@ -267,20 +267,26 @@ def find_candidates(path, file_filter=lambda x: True):
 
 ALTTEXT_DIR = os.path.join(PRIVATE, 'logs', 'alt')
 
-class EbookAltText:
-    _alt_map = None
-    _checked = False
 
-    def __init__(self, ebook):
-        self._checked = True
-        if self._checked:
-            return self._alt_map
-        self._alt_map = self._fetch_from_file(ebook)
-        if self._alt_map:
-            return
-        self._alt_map = self._fetch_from_altpoet(ebook)
-        if self._alt_map:
-            return
+class EbookAltText:
+    _alt_maps = {}
+
+    def get_map(self, ebook):
+        if ebook in self._alt_maps:
+            return self._alt_maps[ebook]
+        alt_map = self._fetch_from_file(ebook)
+        if not alt_map:
+            alt_map = self._fetch_from_altpoet(ebook)
+        self._alt_maps[ebook] = alt_map
+        return alt_map
+
+    # note that this returns None if there is no alt text file for the ebook
+    def get(self, ebook, img_id):        
+        altmap = self.get_map(ebook)
+        if altmap is not None:
+            return altmap.get(img_id, '')
+        else:
+            return ''
         
 
     @staticmethod
@@ -292,14 +298,14 @@ class EbookAltText:
                     return json.loads(data.read())
                 except json.decoder.JSONDecodeError as jde:
                     error(f'{alt_text_file} is not valid json. {jde}')
-                    return None
+                    return {}
 
     @staticmethod
     def _fetch_from_altpoet(ebook):
         if not (ebook and hasattr(options, 'config')
                 and hasattr(options.config, 'ALTPOET_URL')
                 and hasattr(options.config, 'ALTPOET_API_KEY')):
-            return None
+            return {}
         url = options.config.ALTPOET_URL.rstrip('/') + '/api/documents/get-project-item/'
         for _ in range(3):
             try:
@@ -314,15 +320,10 @@ class EbookAltText:
                 continue
             if r.status_code == 200:
                 alt_map = EbookAltText.altpoet_api_to_alt_map(r.json())
-                return alt_map if alt_map else None
-            return None
-        return None
+                return alt_map if alt_map else {}
+            return {}
+        return {}
 
-    # note that this returns None if there is no alt text file for the ebook
-    def get(self, img_id):
-        
-        if self._alt_map != None:
-            return self._alt_map.get(img_id, '')
 
     @staticmethod
     def altpoet_api_to_alt_map(altpoet_api):
@@ -349,7 +350,7 @@ class EbookAltText:
         else:
             return {}
 
-
+ebook_alt_text = EbookAltText()
 
 ONELINE = re.compile(r'[\r\n]+')
 def csv_escape(items):
