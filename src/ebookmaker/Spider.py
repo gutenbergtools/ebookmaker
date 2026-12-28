@@ -16,6 +16,7 @@ Rudimentary Web Spider
 import copy
 import fnmatch
 import os.path
+import urllib
 import re
 
 from six.moves import urllib
@@ -48,11 +49,11 @@ class Spider:
         self.parsed_urls = set()
         self.parsers = []
         self.redirection_map = {}
-
         dirpath = os.path.dirname(job.url)  # platform native path
+
         # use for parser only
         self.include_urls = []
-        self.include_urls += options.include_urls or [parsers.webify_url(dirpath) + '/*']
+        self.include_urls += options.include_urls or [(dirpath)]
 
         self.include_mediatypes = []
         self.include_mediatypes += options.include_mediatypes
@@ -91,21 +92,23 @@ class Spider:
 
         debug("Start of retrieval")
 
-        # enqueue root url
-
         counter = 0
         self.enqueue(queue, 0, root_attribs, True)
 
         while queue:
             depth, attribs = queue.pop(0)
-
+            orig_url = attribs.url
             url = self.redirect(attribs.url)
+            orig_url = url
             if url in self.parsed_urls:
                 continue
-
             parser = ParserFactory.create(url, attribs)
             if parser is None:
                 continue
+            if parser.attribs.url != orig_url:
+                if not self.is_included_url(attribs):
+                    continue
+                
             # Maybe the url was redirected to something we already have?
             url = parser.attribs.url
             if url in self.parsed_urls:
@@ -127,11 +130,16 @@ class Spider:
             # debug("Requesting iterlinks for: %s ..." % url)
             for url, elem in parser.iterlinks():
                 counter += 1
-                url = urllib.parse.urldefrag(url)[0]
-                url = 'file://' + os.path.realpath(url[7:]) if url.startswith('file://') else url
+                spliturl = urllib.parse.urlsplit(url)
+                url = urllib.parse.urlunsplit((
+                    spliturl.scheme,
+                    spliturl.netloc,
+                    os.path.realpath(spliturl.path),
+                    None, None))
                 if url == parser.attribs.url or url in self.parsed_urls:
                     continue
-                if elem.get('rel') == 'nofollow' and self.jobtype in ('epub.images', 'epub3.images'):
+                if elem.get('rel') == 'nofollow' and self.jobtype in (
+                        'epub.images', 'epub3.images'):
                     # remove link to content not followed
                     elem.tag = 'span'
                     elem.set('data-nofollow-href', elem.get('href'))
@@ -159,40 +167,41 @@ class Spider:
                     elem.attrib['id'] = new_attribs.id
    
                 tag = elem.tag
-                # restrict visited files to the directory of the base url
-                if self.is_included_url(new_attribs):
-                    if tag == NS.xhtml.a:
-                        if self.is_image(new_attribs) and \
-                                self.is_included_mediatype(new_attribs) and \
-                                self.jobtype in ('epub.images', 'epub3.images'):
-                            # need to wrap an image
-                            wrapper_parser = parsers.WrapperParser.Parser(new_attribs)
-                            if wrapper_parser.attribs.url not in self.parsed_urls:
-                                ParserFactory.parsers[wrapper_parser.attribs.url] = wrapper_parser
-                                self.parsers.append(wrapper_parser)
-                                self.parsed_urls.add(wrapper_parser.attribs.url)
-                            
-                            elem.set('href', wrapper_parser.attribs.url)
-                            new_attribs.referrer = wrapper_parser.attribs.url
-                            elem.set('title', wrapper_parser.attribs.title)
-                            self.enqueue(queue, depth + 1, new_attribs, False)
-                        else:
-                            self.enqueue(queue, depth + 1, new_attribs, True)
-                            
-                    elif tag in (NS.xhtml.img, NS.xhtml.style, NS.xhtml.math):
-                        if tag == NS.xhtml.style or self.is_image(new_attribs):
-                            self.enqueue(queue, depth, new_attribs, False)
-                        else:
-                            error(f"{url} is not a supported image type")
-                    elif tag == NS.xhtml.link:
-                        if new_attribs.rel.intersection(('stylesheet', 'icon')):
-                            self.enqueue(queue, depth, new_attribs, False)
-                        else:
-                            self.enqueue(queue, depth + 1, new_attribs, True)
-                    elif tag in (NS.xhtml.object, NS.xhtml.source):
+                
+                # these two assignments set mediatype on attribs
+                is_image = self.is_image(new_attribs)
+                is_included = self.is_included_url(new_attribs)
+                if tag == NS.xhtml.a: 
+                    if is_image and self.is_included_mediatype(new_attribs) and \
+                            self.jobtype in ('epub.images', 'epub3.images'):
+                        # need to wrap an image; special handling for epubs
+                        wrapper_parser = parsers.WrapperParser.Parser(new_attribs)
+                        if wrapper_parser.attribs.url not in self.parsed_urls:
+                            ParserFactory.parsers[wrapper_parser.attribs.url] = wrapper_parser
+                            self.parsers.append(wrapper_parser)
+                            self.parsed_urls.add(wrapper_parser.attribs.url)
+                        
+                        elem.set('href', wrapper_parser.attribs.url)
+                        new_attribs.referrer = wrapper_parser.attribs.url
+                        elem.set('title', wrapper_parser.attribs.title)
+                        self.enqueue(queue, depth + 1, new_attribs, False)
+                    else:
+                        # let enqueue decide what to do
+                        self.enqueue(queue, depth + 1, new_attribs, True)
+                        
+                elif tag in (NS.xhtml.img, NS.xhtml.style, NS.xhtml.math):
+                    if tag == NS.xhtml.style or self.is_image(new_attribs):
                         self.enqueue(queue, depth, new_attribs, False)
-                else:
-                    warning(f'{new_attribs.url} is not included')
+                    else:
+                        error(f"{url} is not a supported image type")
+                elif tag == NS.xhtml.link:
+                    if new_attribs.rel.intersection(('stylesheet', 'icon')):
+                        self.enqueue(queue, depth, new_attribs, False)
+                    else:
+                        self.enqueue(queue, depth + 1, new_attribs, True)
+                elif tag in (NS.xhtml.object, NS.xhtml.source):
+                    self.enqueue(queue, depth, new_attribs, False)
+
         debug("End of retrieval")
 
         # rewrite redirected urls
@@ -207,9 +216,13 @@ class Spider:
 
     def enqueue(self, queue, depth, attribs, is_doc):
         """ Enqueue url for parsing."""
+        if attribs.id == 'start':
+            queue.append((depth, attribs))
+            return      
 
         if is_doc:
             if not self.is_included_url(attribs):
+                #either way, we don't append to queue
                 if attribs.url and (RE_PGLINK.search(attribs.url) or RE_DPLINK.search(attribs.url)):
                     info('PG link in %s: %s', attribs.referrer, attribs.url)
                 else: 
@@ -218,15 +231,16 @@ class Spider:
             if depth >= self.max_depth:
                 critical('Omitted file %s due to depth > max_depth' % attribs.url)
                 return
-        
-        if not self.is_included_mediatype(attribs) and not self.is_included_relation(attribs):
-            return
-        elif not self.is_included_url(attribs) and not self.is_included_relation(attribs):
-            critical('Failed for embedded media in %s from disallowed location: %s'
-                  % (attribs.referrer, attribs.url))
+            queue.append((depth, attribs))
             return
 
-        queue.append((depth, attribs))
+        # good media
+
+        if self.is_included_url(attribs):
+            if self.is_included_mediatype(attribs) or self.is_included_relation(attribs):
+                queue.append((depth, attribs))
+                return
+        # bad media
 
 
     def is_image(self, attribs):
@@ -237,11 +251,14 @@ class Spider:
     def is_included_url(self, attribs):
         """ Return True if this document is eligible. """
 
-        url = attribs.url
+        url = parsers.webify_url(attribs.url)
 
-        included = any([fnmatch.fnmatchcase(url, x) for x in self.include_urls])
-        excluded = any([fnmatch.fnmatchcase(url, x) for x in self.exclude_urls])
-
+        try:
+            included = any([os.path.commonpath([url, x])==x for x in self.include_urls])
+            excluded = any([os.path.commonpath([url, x]) for x in self.exclude_urls])
+        except ValueError as ve:
+            error(f'urls of a different types: {url}, {self.include_urls}')
+            return False
         if included and not excluded:
             return True
 

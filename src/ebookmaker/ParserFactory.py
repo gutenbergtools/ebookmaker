@@ -82,7 +82,9 @@ class ParserFactory:
     @classmethod
     def create(cls, url, attribs=None):
         """ Create an appropriate parser. """
+
         url = parsers.webify_url(url)
+        path = urllib.request.url2pathname(urllib.parse.urlsplit(url).path)
         if attribs is None:
             attribs = parsers.ParserAttributes()
 
@@ -169,7 +171,7 @@ class ParserFactory:
                 critical('Missing file: %s' % url)
             except IsADirectoryError:
                 critical('Missing file is a directory: %s' % url)
-            return None
+            return False
 
         if re.search(r'^([a-zA-z]:|/)', url):
             fp = open_file_from_path(url)
@@ -177,6 +179,7 @@ class ParserFactory:
             try:
                 # handles all the flavors of file: urls, including on windows
                 fp = urllib.request.urlopen(url)
+                url = fp.url
             except urllib.error.URLError as what:
                 fp = None
                 critical('Missing file: %s' % what.reason)

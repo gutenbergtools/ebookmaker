@@ -118,20 +118,28 @@ em = ElementMaker(makeelement=lxml.html.xhtml_parser.makeelement,
                   namespace=str(NS.xhtml),
                   nsmap={None: str(NS.xhtml), 'epub': str(NS.epub),  'svg': str(NS.svg)})
 
+# now used everywhere for incoming urls
 def webify_url(url):
-    """ make the url for a parser, accounting for platform """
-    if re.search(r'^https?://', url):
-        return url
-    if url.startswith('file:'):
-        return url
-    if url.startswith('resource:'):
-        return url
-    if re.search(r'^[a-zA-z]:', url):
-        return 'file:///' + url.replace(os.path.sep, '/')
-    url = os.path.abspath(url).replace(os.path.sep, '/')
-    if url.startswith('/'):
-        url = url[1:]
-    return 'file:///' + url
+    """ make the url for a parser, accounting for platform, removing symlinks and  """
+    # decode url
+    spliturl = urllib.parse.urlsplit(url)
+    path = urllib.request.url2pathname(spliturl.path)
+    if spliturl.scheme == 'file':
+        path = os.path.realpath(path) 
+
+    elif spliturl.scheme == 'resource':
+        return url 
+
+    elif re.search(r'^[a-zA-z]$', spliturl.scheme):
+        path = os.path.realpath(path) 
+        critical('support for windows paths has been removed')
+
+    url = urllib.parse.urlunsplit((
+        spliturl.scheme,
+        spliturl.netloc,
+        path,
+        None, None))
+    return url
 
 def update_urls(text):
     text = RE_PG_OLD_HOST.sub('https://www.gutenberg.org/', text)

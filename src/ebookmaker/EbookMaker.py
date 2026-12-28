@@ -135,12 +135,13 @@ def cover_file_filter(fpath):
 
 def add_cover(cover_url, spider):
     cover_parser = ParserFactory.ParserFactory.create(cover_url)
-    cover_parser.pre_parse()
-    if check_cover_size(cover_parser):
-        cover_parser.attribs.rel.add('icon')
-        if cover_parser.attribs.url not in spider.parsed_urls:
-            spider.parsers.append(cover_parser)
-        return True
+    if cover_parser:
+        cover_parser.pre_parse()
+        if check_cover_size(cover_parser):
+            cover_parser.attribs.rel.add('icon')
+            if cover_parser.attribs.url not in spider.parsed_urls:
+                spider.parsers.append(cover_parser)
+            return True
     return False
 
 def check_cover_size(p):
@@ -471,28 +472,35 @@ def do_job(job):
     debug('=== Building %s ===' % job.type)
     start_time = datetime.datetime.now()
     try:
-        if job.url:
-            spider = Spider.Spider(job)
+        if not job.url:
+            # nothing to do!
+            raise SkipOutputFormat(f'no url for {job.type}')
 
-            for rewrite in options.rewrite:
-                from_url, to_url = rewrite.split('>')
-                spider.add_redirection(from_url, to_url)
+        job.url = parsers.webify_url(job.url)
+        spider = Spider.Spider(job)
+        
+        for rewrite in options.rewrite:
+            from_url, to_url = rewrite.split('>')
+            spider.add_redirection(from_url, to_url)
 
-            attribs = parsers.ParserAttributes()
-            attribs.url = parsers.webify_url(job.url)
-            attribs.id = 'start'
+        attribs = parsers.ParserAttributes()
+        attribs.url = job.url
+        attribs.id = 'start'
 
 
-            if options.input_mediatype:
-                info('the --input-mediatype option is ignored and will be removed')
-                #attribs.orig_mediatype = options.input_mediatype
-
-            spider.recursive_parse(attribs)
-            if job.type.split('.')[0] in ('epub', 'epub3', 'html', 'kindle', 'cover', 'pdf'):
-                elect_coverpage(spider, job.url, job.dc)
-            job.url = spider.redirect(job.url)
-            job.base_url = job.url
-            job.spider = spider
+        if options.input_mediatype:
+            info('the --input-mediatype option is ignored and will be removed')
+            #attribs.orig_mediatype = options.input_mediatype
+        
+        job.base_url = job.url
+        info(f'job.url: {job.url}')
+        spider.recursive_parse(attribs)
+        if job.type.split('.')[0] in ('epub', 'epub3', 'html', 'kindle', 'cover', 'pdf'):
+            elect_coverpage(spider, job.url, job.dc)
+        job.url = spider.redirect(job.url)
+        info(f'job.base_url: {job.url}')
+        job.base_url = job.url
+        job.spider = spider
 
         writer = WriterFactory.create(job.maintype)
         writer.build(job)
@@ -506,7 +514,7 @@ def do_job(job):
             packager.package(job)
 
         if job.type == 'html.images':
-            # FIXME: hack for push packager
+            # hack for push packager
             options.html_images_list = list(job.spider.aux_file_iter())
 
         if job.type.split('.')[0] == 'txt':
@@ -583,7 +591,6 @@ def main():
             job = CommonCode.Job(type_)
             job.url = options.url
             job.ebook = options.ebook
-            job.url = RE_DOTDOT.sub('/', job.url)
             job.outputdir = options.outputdir
             job_queue.append(job)
 
