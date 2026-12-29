@@ -15,11 +15,13 @@ SOURCE = """<!doctype html>
 <html lang="en"><head><title>Field Notes</title><meta charset="utf-8">
 <link rel="coverpage" href="cover.jpg">
 <style>
-body > hgroup.title { text-align: center; }
+body > hgroup.title[title="An hgroup example"] { text-align: center; }
 hgroup-caption { font-style: italic; }
 </style>
 </head><body>
-<hgroup class="title" id="intro"><h1>Field Notes</h1><p>Learning outdoors</p></hgroup>
+<hgroup class="title" id="intro" title="An hgroup example">
+<h1>Field Notes</h1><p>Learning outdoors</p>
+</hgroup>
 <p>Read the <a href="#intro">title</a> again.</p>
 </body></html>"""
 
@@ -49,11 +51,12 @@ class TestHeadingGroup(unittest.TestCase):
                     self.assertEqual(etree.QName(group).localname, 'hgroup' if epub3 else 'div')
                     self.assertEqual(etree.QName(group.getparent()).localname, 'body')
                     self.assertIn('title', group.get('class').split())
+                    self.assertEqual(group.get('title'), 'An hgroup example')
                     if not epub3:
                         self.assertIn('hgroup', group.get('class').split())
                     self.assertEqual([(etree.QName(e).localname, e.text) for e in group],
                                      [('h1', 'Field Notes'), ('p', 'Learning outdoors')])
                     selector = 'hgroup' if epub3 else 'div.hgroup'
-                    self.assertIn(f'body > {selector}.title', css)
+                    self.assertIn(f'body > {selector}.title[title="An hgroup example"]', css)
                     self.assertIn('hgroup-caption', css)
                     self.assertNotIn('div.hgroup-caption', css)
