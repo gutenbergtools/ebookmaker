@@ -921,17 +921,24 @@ class Writer(writers.HTMLishWriter):
             literal, prefix, tag = match.groups()
             return literal or f'{prefix}div.{tag}'
 
+        def rewrite_selectors(rule):
+            selectors = rule.selectorList.selectorText
+            converted = html5tag.sub(replace_tag, selectors)
+            if converted != selectors:
+                rule.selectorList.selectorText = converted
+
         for rule in sheet:
             if rule.type == rule.MEDIA_RULE:
                 if rule.media.mediaText.find('handheld') > -1:
                     debug("Unpacking CSS @media handheld rule.")
                     rule.media.mediaText = 'all'
                     info("replacing  @media handheld rule with @media all")
+                for child in rule.cssRules:
+                    if child.type == child.STYLE_RULE:
+                        rewrite_selectors(child)
 
             if rule.type == rule.STYLE_RULE:
-                #change html5 tags to classes with the same name
-                newrule = html5tag.sub(replace_tag, rule.selectorList.selectorText)
-                rule.selectorList.selectorText = newrule
+                rewrite_selectors(rule)
 
                 ruleclasses = list(cssclass.findall(rule.selectorList.selectorText))
                 for p in list(rule.style):

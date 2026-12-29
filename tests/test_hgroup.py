@@ -16,6 +16,7 @@ SOURCE = """<!doctype html>
 <link rel="coverpage" href="cover.jpg">
 <style>
 body > hgroup.title[title="An hgroup example"] { text-align: center; }
+@media handheld { hgroup > p { font-style: italic; } }
 hgroup-caption { font-style: italic; }
 </style>
 </head><body>
@@ -58,5 +59,6 @@ class TestHeadingGroup(unittest.TestCase):
                                      [('h1', 'Field Notes'), ('p', 'Learning outdoors')])
                     selector = 'hgroup' if epub3 else 'div.hgroup'
                     self.assertIn(f'body > {selector}.title[title="An hgroup example"]', css)
+                    self.assertIn(f'{selector} > p', css)
                     self.assertIn('hgroup-caption', css)
                     self.assertNotIn('div.hgroup-caption', css)
