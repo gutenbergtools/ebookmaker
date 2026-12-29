@@ -131,8 +131,14 @@ def webify_url(url):
         return url 
 
     elif re.search(r'^[a-zA-z]$', spliturl.scheme):
-        path = os.path.realpath(path) 
-        critical('support for windows paths has been removed')
+        # windows path
+        path = os.path.realpath(path)
+        netloc = f'/{spliturl.scheme}:'
+        return urllib.parse.urlunsplit((
+            'file',
+            netloc,
+            path,
+            None, None))
 
     url = urllib.parse.urlunsplit((
         spliturl.scheme,
