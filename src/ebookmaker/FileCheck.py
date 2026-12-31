@@ -73,7 +73,7 @@ def check_bytes(data, name):
     if allowed & ALIASES.get(ext, set()):
         allowed.add(ext)
     text_ok = result.output.is_text and ext in TEXT_EXTENSIONS
-    mxl_ok = ext == 'mxl' and label in {'zip', 'jar'}
+    mxl_ok = ext == 'mxl' and label in {'zip', 'jar', 'epub'}
     if ext and allowed and ext not in allowed and not text_ok and not mxl_ok:
         raise EbookmakerBadFileException(
             'File contents (%s) do not match the extension: %s' % (label, name))

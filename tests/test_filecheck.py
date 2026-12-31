@@ -1,7 +1,9 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
+import io
 import os
 import unittest
+import zipfile
 
 from ebookmaker.CommonCode import EbookmakerBadFileException, options
 from ebookmaker.FileCheck import check_bytes, check_file
@@ -39,6 +41,20 @@ class TestFileCheck(unittest.TestCase):
             check_bytes(fp.read(), 'cover.jfif')
         check_bytes(b'MThd\x00\x00\x00\x06\x00\x00\x00\x01\x00\x60', 'tune.midi')
         check_bytes(b'<?xml version="1.0"?><score-partwise/>', 'score.musicxml')
+
+    def test_compressed_musicxml_with_mimetype_is_accepted(self):
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, 'w') as mxl:
+            mxl.writestr('mimetype', 'application/vnd.recordare.musicxml',
+                         compress_type=zipfile.ZIP_STORED)
+            mxl.writestr('META-INF/container.xml',
+                         '<?xml version="1.0"?><container><rootfiles>'
+                         '<rootfile full-path="score.xml"/></rootfiles></container>',
+                         compress_type=zipfile.ZIP_DEFLATED)
+            mxl.writestr('score.xml',
+                         '<?xml version="1.0"?><score-partwise version="4.0"/>',
+                         compress_type=zipfile.ZIP_DEFLATED)
+        check_bytes(archive.getvalue(), 'score.mxl')
 
     def test_jpeg_named_png_is_rejected(self):
         with open(JPEG, 'rb') as fp:
