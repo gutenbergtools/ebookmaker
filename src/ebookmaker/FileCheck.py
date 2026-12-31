@@ -18,15 +18,22 @@ from functools import lru_cache
 
 from six.moves import urllib
 
+from libgutenberg import MediaTypes
+
 from ebookmaker.CommonCode import EbookmakerBadFileException, options
 
-# PG .txt is not always labeled txt. Magika omits some equivalent extensions
-# that ebookmaker already accepts, and may call a compressed MusicXML file a jar.
-TEXT_EXTENSIONS = {'txt', 'htm', 'html', 'xhtml', 'rst', 'css', 'svg', 'xml', 'md'}
-ALIASES = {
-    'jfif': {'jpg', 'jpeg'}, 'midi': {'mid'}, 'oga': {'ogg'},
-    'mobile': {'html', 'htm', 'xhtml', 'xht'}, 'musicxml': {'xml'},
-}
+# Equivalent extensions come from libgutenberg.MediaTypes. Magika also omits
+# a few extensions ebookmaker accepts, and may call a compressed MusicXML a jar.
+_MEDIATYPE_EXTENSIONS = {}
+for _ext, _mediatype in MediaTypes.E2T.items():
+    _MEDIATYPE_EXTENSIONS.setdefault(_mediatype, set()).add(_ext)
+ALIASES = {ext: _MEDIATYPE_EXTENSIONS[mime] - {ext}
+           for ext, mime in MediaTypes.E2T.items()}
+ALIASES.update({'musicxml': {'xml'}, 'oga': {'ogg'}})
+TEXT_MEDIATYPES = (MediaTypes.TEXT_MEDIATYPES
+                   | {'text/css', 'text/markdown', 'image/svg+xml'})
+TEXT_EXTENSIONS = {ext for ext, mime in MediaTypes.E2T.items()
+                   if mime in TEXT_MEDIATYPES}
 
 
 @lru_cache(None)
