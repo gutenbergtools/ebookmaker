@@ -174,7 +174,7 @@ def elect_coverpage(spider, url, dc):
     as_uri = url.startswith('file:')
     if not coverpage_found:
         for cover_url in find_candidates(url, file_filter=cover_file_filter):
-            cover_url = parsers.webify_url(cover_url, as_uri=as_uri)
+            cover_url = parsers.webify_url(cover_url, as_uri=as_uri, follow_symlinks=False)
             if cover_url and add_cover(cover_url, spider):
                 coverpage_found = True
                 break

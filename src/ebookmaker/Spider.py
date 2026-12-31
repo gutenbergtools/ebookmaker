@@ -130,12 +130,12 @@ class Spider:
             for url, elem in parser.iterlinks():
                 counter += 1
                 # webify_url() only touches local files: remote links pass through unchanged
-                # instead of being run through os.path.realpath()
-                resolved_url = parsers.webify_url(url)
-                if resolved_url is None: # a local file that does not exist
+                # instead of being run through os.path.realpath(). Symlinked files are
+                # rejected instead of being resolved and linked to their target.
+                resolved_url = parsers.webify_url(url, follow_symlinks=False)
+                if resolved_url is None: # a local file that does not exist or is a symlink
                     continue
-                # keep links working when a symlink inside the book was resolved
-                self.add_redirection(url, resolved_url)
+                original_url = url
                 url = resolved_url
 
                 if url == parser.attribs.url or url in self.parsed_urls:
@@ -153,6 +153,10 @@ class Spider:
                 new_attribs = parsers.ParserAttributes()
                 new_attribs.url = url
                 new_attribs.referrer = parser.attribs.url
+
+                # keep included links working when the canonical url changed (e.g. %-encoding)
+                if self.is_included_url(new_attribs):
+                    self.add_redirection(original_url, url)
 
                 for k, v in elem.items():
                     if k in ('id', 'title'):

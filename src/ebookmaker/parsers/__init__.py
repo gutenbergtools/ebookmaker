@@ -128,13 +128,14 @@ def url2path(url):
     return Path(url)
 
 
-def webify_url(url, as_uri=False):
+def webify_url(url, as_uri=False, follow_symlinks=True):
     """ Make the canonical url for a parser.
 
     Local locations are returned with symlinks and '..' resolved, on every platform.
     A file: url or a windows path comes back as file:///C:/dir/file.ext, and a plain
     path as a plain path, so the job and its parsers always use the same form.
     Set as_uri to return a plain path as a file: url too, to match a file: job url.
+    Set follow_symlinks to False to reject a path that is or goes through a symlink.
     Returns None if a local file does not exist; remote urls are returned unchanged.
     """
     spliturl = urllib.parse.urlsplit(url)
@@ -150,10 +151,14 @@ def webify_url(url, as_uri=False):
     try:
         # Path.as_uri() builds the url from a real path, so the result always has
         # forward slashes and the file:/// prefix; realpath()+urlunsplit() did neither
-        path = Path(path).resolve(strict=True)
+        resolved = Path(path).resolve(strict=True)
     except (OSError, RuntimeError): # python 3.12 raises RuntimeError for a symlink loop
         error(f'{path} does not exist or is a symlink loop')
         return None
+    if not follow_symlinks and resolved != Path(os.path.abspath(path)):
+        error(f'{path} is a symlink')
+        return None
+    path = resolved
     return path.as_uri() if as_uri else str(path)
 
 def update_urls(text):
