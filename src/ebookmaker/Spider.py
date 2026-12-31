@@ -138,6 +138,7 @@ class Spider:
                     continue
                 resolved_url = parsers.webify_url(url)
                 if resolved_url is None: # a local file that does not exist
+                    critical('Missing file: %s' % url)
                     continue
                 original_url = url
                 url = resolved_url
