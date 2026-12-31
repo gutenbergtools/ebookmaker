@@ -132,14 +132,15 @@ def webify_url(url, as_uri=False):
     """ Make the canonical url for a parser.
 
     Local locations are returned with symlinks and '..' resolved, on every platform.
-    A file: url comes back as file:///C:/dir/file.ext and a plain path as a plain path,
-    unless as_uri is True, which also returns plain paths as a file: url.
+    A file: url or a windows path comes back as file:///C:/dir/file.ext, and a plain
+    path as a plain path, so the job and its parsers always use the same form.
+    Set as_uri to return a plain path as a file: url too, to match a file: job url.
     Returns None if a local file does not exist; remote urls are returned unchanged.
     """
     spliturl = urllib.parse.urlsplit(url)
     if spliturl.scheme in ('http', 'https', 'resource'):
         return url
-    as_uri = as_uri or spliturl.scheme == 'file'
+    as_uri = as_uri or spliturl.scheme == 'file' or len(spliturl.scheme) == 1
     if spliturl.scheme == 'file':
         path = url2path(url)
     elif len(spliturl.scheme) == 1: # a windows path like 'D:\...' parses with scheme 'd'

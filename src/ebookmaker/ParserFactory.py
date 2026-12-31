@@ -83,8 +83,7 @@ class ParserFactory:
     def create(cls, url, attribs=None):
         """ Create an appropriate parser. """
 
-        # the parser needs a file: url, also when it is given a plain path
-        url = parsers.webify_url(url, as_uri=True)
+        url = parsers.webify_url(url)
         if url is None:
             return None
         if attribs is None:

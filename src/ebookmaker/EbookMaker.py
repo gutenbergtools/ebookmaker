@@ -171,9 +171,11 @@ def elect_coverpage(spider, url, dc):
             coverpage_found = True
 
     # check sourcedir for a cover by name
+    as_uri = url.startswith('file:')
     if not coverpage_found:
         for cover_url in find_candidates(url, file_filter=cover_file_filter):
-            if add_cover(cover_url, spider):
+            cover_url = parsers.webify_url(cover_url, as_uri=as_uri)
+            if cover_url and add_cover(cover_url, spider):
                 coverpage_found = True
                 break
 
@@ -188,7 +190,9 @@ def elect_coverpage(spider, url, dc):
         debug('generating cover in %s' % dir)
         cover_url = generate_cover(dir, dc)
         if cover_url:
-            add_cover(cover_url, spider)
+            cover_url = parsers.webify_url(cover_url, as_uri=as_uri)
+            if cover_url:
+                add_cover(cover_url, spider)
 
 
 def generate_cover(dir, dc):
