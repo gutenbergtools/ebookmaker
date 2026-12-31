@@ -18,6 +18,7 @@ import sys
 
 from libgutenberg.Logger import info, debug, warning, error
 from libgutenberg.GutenbergGlobals import SkipOutputFormat
+from ebookmaker import parsers
 from ebookmaker.writers import BaseWriter
 from ebookmaker.CommonCode import Options
 
@@ -46,9 +47,12 @@ class Writer(BaseWriter):
 
         # kindlegen needs localized paths
         outputdir = os.path.abspath(job.outputdir)
+        inputfile = job.url
+        if inputfile.startswith('file:'):
+            inputfile = str(parsers.url2path(inputfile))
 
         debug("Creating Kindle file: %s" % os.path.join(outputdir, job.outputfile))
-        debug("            ... from: %s" % job.url)
+        debug("            ... from: %s" % inputfile)
 
         try:
             cwd = os.getcwd()
@@ -57,7 +61,7 @@ class Writer(BaseWriter):
                 kindlegen = subprocess.run(
                     [
                         mobimaker,
-                        job.url,
+                        inputfile,
                         os.path.basename(job.outputfile),
                         '--personal-doc="[EBOK]"',
                         '--mobi-file-type=' + ('new' if job.maintype == 'kf8' else 'old')
@@ -70,7 +74,7 @@ class Writer(BaseWriter):
                     [
                         mobimaker,
                         '-o', os.path.basename(job.outputfile),
-                        job.url
+                        inputfile
                     ],
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE

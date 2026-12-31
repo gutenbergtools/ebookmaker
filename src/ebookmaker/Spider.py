@@ -49,12 +49,11 @@ class Spider:
         self.parsed_urls = set()
         self.parsers = []
         self.redirection_map = {}
-        dirpath = os.path.dirname(job.url)  # platform native path
+        dirpath = os.path.dirname(job.url)  # url of the book directory
 
         # use for parser only
         self.include_urls = []
         self.include_urls += options.include_urls or [(dirpath)]
-        print(f'Included urls for job {job.type} : {self.include_urls[0]}')
         self.include_mediatypes = []
         self.include_mediatypes += options.include_mediatypes
         if job.subtype == '.images' or job.type == 'rst.gen':
@@ -130,16 +129,18 @@ class Spider:
             # debug("Requesting iterlinks for: %s ..." % url)
             for url, elem in parser.iterlinks():
                 counter += 1
-                spliturl = urllib.parse.urlsplit(url)
-                try:
-                    url = urllib.parse.urlunsplit((
-                        spliturl.scheme,
-                        spliturl.netloc,
-                        os.path.realpath(spliturl.path, strict=True),
-                        None, None))
-                except (FileNotFoundError, OSError):
+                # webify_url() only touches local files: remote links pass through unchanged
+                # instead of being run through os.path.realpath(). Symlinked files are
+                # rejected instead of being resolved and linked to their target.
+                if parsers.is_symlink(url):
+                    error(f'{url} is a symlink')
                     continue
-                    
+                resolved_url = parsers.webify_url(url)
+                if resolved_url is None: # a local file that does not exist
+                    continue
+                original_url = url
+                url = resolved_url
+
                 if url == parser.attribs.url or url in self.parsed_urls:
                     continue
                 if elem.get('rel') == 'nofollow' and self.jobtype in (
@@ -155,6 +156,10 @@ class Spider:
                 new_attribs = parsers.ParserAttributes()
                 new_attribs.url = url
                 new_attribs.referrer = parser.attribs.url
+
+                # keep included links working when the canonical url changed (e.g. %-encoding)
+                if self.is_included_url(new_attribs):
+                    self.add_redirection(original_url, url)
 
                 for k, v in elem.items():
                     if k in ('id', 'title'):
@@ -258,14 +263,14 @@ class Spider:
         url = parsers.webify_url(attribs.url)
         if not url:
             return False
-        path = urllib.parse.urlsplit(url).path
-        print(path)
-        try:
-            included = any([os.path.commonpath([path, x])==x for x in self.include_urls])
-            excluded = any([os.path.commonpath([path, x]) for x in self.exclude_urls])
-        except ValueError as ve:
-            error(f'urls of a different types: {path}, {self.include_urls}')
-            return False
+
+        # Compare filesystem paths, never urls with paths: include_urls holds the book directory
+        # (the dirname of job.url) as a plain path or as a url, and os.path.commonpath() raised
+        # when it was given one of each. is_relative_to() also handles different drives and
+        # letter case on Windows.
+        path = parsers.url2path(url)
+        included = any(path.is_relative_to(parsers.url2path(x)) for x in self.include_urls)
+        excluded = any(path.is_relative_to(parsers.url2path(x)) for x in self.exclude_urls)
         if included and not excluded:
             return True
 

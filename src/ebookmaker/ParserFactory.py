@@ -84,7 +84,8 @@ class ParserFactory:
         """ Create an appropriate parser. """
 
         url = parsers.webify_url(url)
-        path = urllib.request.url2pathname(urllib.parse.urlsplit(url).path)
+        if url is None:
+            return None
         if attribs is None:
             attribs = parsers.ParserAttributes()
 
