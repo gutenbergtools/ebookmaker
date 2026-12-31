@@ -35,6 +35,12 @@ def _detector():
     return Magika()
 
 
+@lru_cache(None)
+def _check_file(path, name, mtime_ns, size):
+    with open(path, 'rb') as fp:
+        check_bytes(fp.read(), name)
+
+
 def check_file(name):
     """ Reject a local file whose contents do not match its name. """
     if not getattr(options, 'validate', False):
@@ -43,8 +49,8 @@ def check_file(name):
     path = urllib.request.url2pathname(parts.path) if parts.scheme == 'file' else name
     if parts.scheme not in ('', 'file') or not os.path.isfile(path):
         return
-    with open(path, 'rb') as fp:
-        check_bytes(fp.read(), name)
+    stat = os.stat(path)
+    _check_file(path, name, stat.st_mtime_ns, stat.st_size)
 
 
 def check_bytes(data, name):
