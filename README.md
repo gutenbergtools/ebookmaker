@@ -13,6 +13,7 @@ A web interface for Ebookmaker, used for [Online Ebookmaker](https://ebookmaker.
 ## Prerequisites
 
 * Python3 >= 3.7
+* Magika (`pip install magika`), used to identify file types from their contents
 
 ### Needed only for Kindle generation
 
