@@ -37,6 +37,7 @@ from ebookmaker import ParserFactory
 from ebookmaker import HTMLChunker
 from ebookmaker import writers
 from ebookmaker.CommonCode import Options
+from ebookmaker.Spider import OPS_AUDIO_MEDIATYPES
 from ebookmaker.Version import VERSION, GENERATOR
 from ebookmaker.utils import gg, xpath
 
@@ -1567,6 +1568,8 @@ class Writer(writers.HTMLishWriter):
                     parserlist.append(p)
                 if str(p.attribs.mediatype) in OPS_FONT_TYPES:
                     warning('font file embedded: %s ;  check its license!', p.attribs.url)
+                    parserlist.append(p)
+                if str(p.attribs.mediatype) in OPS_AUDIO_MEDIATYPES:
                     parserlist.append(p)
 
             # after splitting html into chunks we have to rewrite all

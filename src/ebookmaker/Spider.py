@@ -59,7 +59,8 @@ class Spider:
         self.include_mediatypes += options.include_mediatypes
         if job.subtype == '.images' or job.type == 'rst.gen':
             self.include_mediatypes.append('image/*')
-        if job.type == 'epub3.images':
+        if job.type in ('epub.images', 'epub.noimages',
+                        'epub3.images', 'epub3.noimages'):
             self.include_mediatypes.extend([str(mt) for mt in OPS_AUDIO_MEDIATYPES])
         if job.type == 'html.images':
             self.include_mediatypes.append('*/*')

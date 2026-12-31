@@ -3,6 +3,7 @@
 import os
 import unittest
 import subprocess
+import zipfile
 
 
 import ebookmaker
@@ -30,7 +31,12 @@ class TestFromHtm(unittest.TestCase):
         ]
         for out in outs:
             self.assertTrue(os.path.exists(os.path.join(self.out_dir, out % book_id)))
-            os.remove(os.path.join(self.out_dir, out % book_id))
+            path = os.path.join(self.out_dir, out % book_id)
+            if out.endswith('.epub'):
+                with zipfile.ZipFile(path) as epub:
+                    self.assertTrue(any(name.endswith('test.mp3')
+                                        for name in epub.namelist()))
+            os.remove(path)
         os.remove(os.path.join(self.out_dir, 'images/image.jpg'))
         os.remove(os.path.join(self.out_dir, 'images/mathex.jpg'))
         os.remove(os.path.join(self.out_dir, 'music/test.mp3'))
