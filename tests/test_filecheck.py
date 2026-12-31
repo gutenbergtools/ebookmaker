@@ -3,7 +3,7 @@
 import os
 import unittest
 
-from ebookmaker.CommonCode import EbookmakerBadFileException
+from ebookmaker.CommonCode import EbookmakerBadFileException, options
 from ebookmaker.FileCheck import check_bytes, check_file
 
 FILES = os.path.join(os.path.dirname(__file__), 'files')
@@ -11,6 +11,12 @@ JPEG = os.path.join(FILES, '43172/43172-h/images/image.jpg')
 
 
 class TestFileCheck(unittest.TestCase):
+
+    def setUp(self):
+        options.validate = True
+
+    def tearDown(self):
+        options.validate = False
 
     def test_existing_files_are_accepted(self):
         for rel in (

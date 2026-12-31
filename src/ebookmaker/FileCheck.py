@@ -18,9 +18,7 @@ from functools import lru_cache
 
 from six.moves import urllib
 
-from magika import Magika
-
-from ebookmaker.CommonCode import EbookmakerBadFileException
+from ebookmaker.CommonCode import EbookmakerBadFileException, options
 
 # PG .txt is not always labeled txt. Magika omits some equivalent extensions
 # that ebookmaker already accepts, and may call a compressed MusicXML file a jar.
@@ -33,11 +31,14 @@ ALIASES = {
 
 @lru_cache(None)
 def _detector():
+    from magika import Magika
     return Magika()
 
 
 def check_file(name):
     """ Reject a local file whose contents do not match its name. """
+    if not getattr(options, 'validate', False):
+        return
     parts = urllib.parse.urlsplit(name)
     path = urllib.request.url2pathname(parts.path) if parts.scheme == 'file' else name
     if parts.scheme not in ('', 'file') or not os.path.isfile(path):
@@ -48,7 +49,7 @@ def check_file(name):
 
 def check_bytes(data, name):
     """ Reject in-memory contents that do not match the file name. """
-    if not data:
+    if not getattr(options, 'validate', False) or not data:
         return
     result = _detector().identify_bytes(data)
     if not result.ok:
