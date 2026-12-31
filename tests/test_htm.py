@@ -34,8 +34,15 @@ class TestFromHtm(unittest.TestCase):
             path = os.path.join(self.out_dir, out % book_id)
             if out.endswith('.epub'):
                 with zipfile.ZipFile(path) as epub:
-                    self.assertTrue(any(name.endswith('test.mp3')
-                                        for name in epub.namelist()))
+                    names = epub.namelist()
+                    has_mp3 = any(name.endswith('test.mp3') for name in names)
+                    if 'images-epub3' in out:
+                        self.assertTrue(has_mp3)
+                    else:
+                        self.assertFalse(has_mp3)
+                        for name in names:
+                            if name.endswith(('.html', '.xhtml')):
+                                self.assertNotIn(b'test.mp3', epub.read(name))
             os.remove(path)
         os.remove(os.path.join(self.out_dir, 'images/image.jpg'))
         os.remove(os.path.join(self.out_dir, 'images/mathex.jpg'))

@@ -37,7 +37,6 @@ from ebookmaker import ParserFactory
 from ebookmaker import HTMLChunker
 from ebookmaker import writers
 from ebookmaker.CommonCode import Options
-from ebookmaker.Spider import OPS_AUDIO_MEDIATYPES
 from ebookmaker.Version import VERSION, GENERATOR
 from ebookmaker.utils import gg, xpath
 
@@ -1182,7 +1181,11 @@ class Writer(writers.HTMLishWriter):
             href = urllib.parse.urldefrag(link.get('href'))[0]
             if href in manifest and not manifest[href].startswith('image'):
                 continue
-            if not href.startswith('file:'):
+            spliturl = urllib.parse.urlsplit(href)
+            is_local = (spliturl.scheme == 'file' or
+                        (not spliturl.scheme and not spliturl.netloc and
+                         os.path.isabs(href)))
+            if not is_local:
                 continue
             debug("strip_links: Deleting <a> to file not in manifest: %s" % href)
             link.tag = NS.xhtml.a
@@ -1568,8 +1571,6 @@ class Writer(writers.HTMLishWriter):
                     parserlist.append(p)
                 if str(p.attribs.mediatype) in OPS_FONT_TYPES:
                     warning('font file embedded: %s ;  check its license!', p.attribs.url)
-                    parserlist.append(p)
-                if str(p.attribs.mediatype) in OPS_AUDIO_MEDIATYPES:
                     parserlist.append(p)
 
             # after splitting html into chunks we have to rewrite all
