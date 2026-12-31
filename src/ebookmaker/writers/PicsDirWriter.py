@@ -32,7 +32,7 @@ class Writer(writers.BaseWriter):
         for p in job.spider.parsers:
             if hasattr(p, 'resize_image') or hasattr(p, 'auxparser'):
                 src_uri = p.attribs.url
-                if src_uri.startswith(webify_url(dest_dir)):
+                if src_uri.startswith(dest_dir):
                     debug('Not copying %s to %s: already there' % (src_uri, dest_dir))
                     continue
 
