@@ -54,7 +54,7 @@ class Spider:
         # use for parser only
         self.include_urls = []
         self.include_urls += options.include_urls or [(dirpath)]
-
+        print(f'Included urls for job {job.type} : {self.include_urls[0]}')
         self.include_mediatypes = []
         self.include_mediatypes += options.include_mediatypes
         if job.subtype == '.images' or job.type == 'rst.gen':
@@ -131,11 +131,15 @@ class Spider:
             for url, elem in parser.iterlinks():
                 counter += 1
                 spliturl = urllib.parse.urlsplit(url)
-                url = urllib.parse.urlunsplit((
-                    spliturl.scheme,
-                    spliturl.netloc,
-                    os.path.realpath(spliturl.path),
-                    None, None))
+                try:
+                    url = urllib.parse.urlunsplit((
+                        spliturl.scheme,
+                        spliturl.netloc,
+                        os.path.realpath(spliturl.path, strict=True),
+                        None, None))
+                except (FileNotFoundError, OSError):
+                    continue
+                    
                 if url == parser.attribs.url or url in self.parsed_urls:
                     continue
                 if elem.get('rel') == 'nofollow' and self.jobtype in (
@@ -168,9 +172,9 @@ class Spider:
    
                 tag = elem.tag
                 
-                # these two assignments set mediatype on attribs
+                # this assignments sets mediatype on attribs
                 is_image = self.is_image(new_attribs)
-                is_included = self.is_included_url(new_attribs)
+
                 if tag == NS.xhtml.a: 
                     if is_image and self.is_included_mediatype(new_attribs) and \
                             self.jobtype in ('epub.images', 'epub3.images'):
@@ -190,7 +194,7 @@ class Spider:
                         self.enqueue(queue, depth + 1, new_attribs, True)
                         
                 elif tag in (NS.xhtml.img, NS.xhtml.style, NS.xhtml.math):
-                    if tag == NS.xhtml.style or self.is_image(new_attribs):
+                    if tag == NS.xhtml.style or is_image:
                         self.enqueue(queue, depth, new_attribs, False)
                     else:
                         error(f"{url} is not a supported image type")
@@ -252,18 +256,20 @@ class Spider:
         """ Return True if this document is eligible. """
 
         url = parsers.webify_url(attribs.url)
-
+        if not url:
+            return False
+        path = urllib.parse.urlsplit(url).path
+        print(path)
         try:
-            included = any([os.path.commonpath([url, x])==x for x in self.include_urls])
-            excluded = any([os.path.commonpath([url, x]) for x in self.exclude_urls])
+            included = any([os.path.commonpath([path, x])==x for x in self.include_urls])
+            excluded = any([os.path.commonpath([path, x]) for x in self.exclude_urls])
         except ValueError as ve:
-            error(f'urls of a different types: {url}, {self.include_urls}')
+            error(f'urls of a different types: {path}, {self.include_urls}')
             return False
         if included and not excluded:
             return True
 
-        if excluded:
-            debug("Dropping excluded %s" % url)
+        debug("Dropping excluded %s" % url)
         return False
 
 

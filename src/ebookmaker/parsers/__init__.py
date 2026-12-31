@@ -120,25 +120,31 @@ em = ElementMaker(makeelement=lxml.html.xhtml_parser.makeelement,
 
 # now used everywhere for incoming urls
 def webify_url(url):
-    """ make the url for a parser, accounting for platform, removing symlinks and  """
+    """ make the url for a parser, accounting for platform, removing symlinks and returning None
+    if a path does not exist.
+    """
     # decode url
     spliturl = urllib.parse.urlsplit(url)
     path = urllib.request.url2pathname(spliturl.path)
-    if spliturl.scheme == 'file':
-        path = os.path.realpath(path) 
 
-    elif spliturl.scheme == 'resource':
+    if spliturl.scheme == 'resource':
         return url 
 
     elif re.search(r'^[a-zA-z]$', spliturl.scheme):
         # windows path
-        path = os.path.realpath(path)
         netloc = f'/{spliturl.scheme}:'
+        path = path.replace(os.path.sep, '/')
         return urllib.parse.urlunsplit((
             'file',
             netloc,
             path,
             None, None))
+    #just files now
+    try:
+        path = os.path.realpath(path, strict=True)
+    except FileNotFoundError as fne:
+        error(f'path {path} does not exist')
+        return None
 
     url = urllib.parse.urlunsplit((
         spliturl.scheme,
