@@ -149,10 +149,11 @@ def webify_url(url, as_uri=False):
     try:
         # Path.as_uri() builds the url from a real path, so the result always has
         # forward slashes and the file:/// prefix; realpath()+urlunsplit() did neither
-        return Path(path).resolve(strict=True).as_uri() if as_uri else str(Path(path).resolve(strict=True))
-    except OSError:
-        error(f'{path} does not exist')
+        path = Path(path).resolve(strict=True)
+    except (OSError, RuntimeError): # python 3.12 raises RuntimeError for a symlink loop
+        error(f'{path} does not exist or is a symlink loop')
         return None
+    return path.as_uri() if as_uri else str(path)
 
 def update_urls(text):
     text = RE_PG_OLD_HOST.sub('https://www.gutenberg.org/', text)
