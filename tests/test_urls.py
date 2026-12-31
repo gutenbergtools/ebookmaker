@@ -29,7 +29,7 @@ class TestUrls(unittest.TestCase):
 
     def test_include_exclude_globs_and_directories(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            book = Path(tmpdir)
+            book = Path(tmpdir).resolve()
             images = book / 'images'
             extra = book / 'extra'
             images.mkdir()
