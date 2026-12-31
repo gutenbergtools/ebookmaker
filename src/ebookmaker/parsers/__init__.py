@@ -128,37 +128,49 @@ def url2path(url):
     return Path(url)
 
 
-def webify_url(url, as_uri=False, follow_symlinks=True):
+def _local_path(url):
+    """ Return the filesystem path for a local location given as a file: url or a plain path. """
+    spliturl = urllib.parse.urlsplit(url)
+    if spliturl.scheme == 'file':
+        return url2path(url)
+    if len(spliturl.scheme) == 1: # a windows path like 'D:\...' parses with scheme 'd'
+        return Path(f'{spliturl.scheme}:{spliturl.path}')
+    return Path(url)
+
+
+def is_symlink(url):
+    """ Return True if a local location is a symlink or goes through one. """
+    spliturl = urllib.parse.urlsplit(url)
+    if spliturl.scheme in ('http', 'https', 'resource'):
+        return False
+    path = _local_path(url)
+    try:
+        return path.resolve(strict=True) != Path(os.path.abspath(path))
+    except (OSError, RuntimeError): # missing file or symlink loop
+        return False
+
+
+def webify_url(url, as_uri=False):
     """ Make the canonical url for a parser.
 
     Local locations are returned with symlinks and '..' resolved, on every platform.
     A file: url or a windows path comes back as file:///C:/dir/file.ext, and a plain
     path as a plain path, so the job and its parsers always use the same form.
     Set as_uri to return a plain path as a file: url too, to match a file: job url.
-    Set follow_symlinks to False to reject a path that is or goes through a symlink.
     Returns None if a local file does not exist; remote urls are returned unchanged.
     """
     spliturl = urllib.parse.urlsplit(url)
     if spliturl.scheme in ('http', 'https', 'resource'):
         return url
     as_uri = as_uri or spliturl.scheme == 'file' or len(spliturl.scheme) == 1
-    if spliturl.scheme == 'file':
-        path = url2path(url)
-    elif len(spliturl.scheme) == 1: # a windows path like 'D:\...' parses with scheme 'd'
-        path = Path(f'{spliturl.scheme}:{spliturl.path}')
-    else:
-        path = url
+    path = _local_path(url)
     try:
         # Path.as_uri() builds the url from a real path, so the result always has
         # forward slashes and the file:/// prefix; realpath()+urlunsplit() did neither
-        resolved = Path(path).resolve(strict=True)
+        path = Path(path).resolve(strict=True)
     except (OSError, RuntimeError): # python 3.12 raises RuntimeError for a symlink loop
         error(f'{path} does not exist or is a symlink loop')
         return None
-    if not follow_symlinks and resolved != Path(os.path.abspath(path)):
-        error(f'{path} is a symlink')
-        return None
-    path = resolved
     return path.as_uri() if as_uri else str(path)
 
 def update_urls(text):

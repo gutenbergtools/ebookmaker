@@ -132,8 +132,11 @@ class Spider:
                 # webify_url() only touches local files: remote links pass through unchanged
                 # instead of being run through os.path.realpath(). Symlinked files are
                 # rejected instead of being resolved and linked to their target.
-                resolved_url = parsers.webify_url(url, follow_symlinks=False)
-                if resolved_url is None: # a local file that does not exist or is a symlink
+                if parsers.is_symlink(url):
+                    error(f'{url} is a symlink')
+                    continue
+                resolved_url = parsers.webify_url(url)
+                if resolved_url is None: # a local file that does not exist
                     continue
                 original_url = url
                 url = resolved_url
