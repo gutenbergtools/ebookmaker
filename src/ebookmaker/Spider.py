@@ -15,6 +15,7 @@ Rudimentary Web Spider
 """
 import copy
 import fnmatch
+import glob
 import os.path
 import urllib
 import re
@@ -269,13 +270,23 @@ class Spider:
         # when it was given one of each. is_relative_to() also handles different drives and
         # letter case on Windows.
         path = parsers.url2path(url)
-        included = any(path.is_relative_to(parsers.url2path(x)) for x in self.include_urls)
-        excluded = any(path.is_relative_to(parsers.url2path(x)) for x in self.exclude_urls)
+        included = any(self._matches_url_pattern(path, x) for x in self.include_urls)
+        excluded = any(self._matches_url_pattern(path, x) for x in self.exclude_urls)
         if included and not excluded:
             return True
 
         debug("Dropping excluded %s" % url)
         return False
+
+
+    @staticmethod
+    def _matches_url_pattern(path, pattern):
+        """ Match a path against a directory or a glob pattern. """
+        pattern = parsers.url2path(pattern)
+        if glob.has_magic(str(pattern)):
+            return (fnmatch.fnmatchcase(str(path), str(pattern))
+                    or fnmatch.fnmatchcase(path.as_uri(), str(pattern)))
+        return path.is_relative_to(pattern)
 
 
     def get_mediatype(self, attribs):

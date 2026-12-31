@@ -134,9 +134,9 @@ def _local_path(url):
     if spliturl.scheme == 'file':
         return url2path(url)
     if len(spliturl.scheme) == 1: # a windows path like 'D:\...' parses with scheme 'd'
-        return Path(f'{spliturl.scheme}:{spliturl.path}')
+        return Path(f'{spliturl.scheme}:{urllib.parse.unquote(spliturl.path)}')
     # use only the path part, so a link to the same file with #fragment resolves to the file
-    return Path(spliturl.path)
+    return Path(urllib.parse.unquote(spliturl.path))
 
 
 def is_symlink(url):
