@@ -18,6 +18,7 @@ import re
 import os
 import cchardet
 import copy
+from pathlib import Path
 
 import six
 from six.moves import urllib
@@ -119,39 +120,39 @@ em = ElementMaker(makeelement=lxml.html.xhtml_parser.makeelement,
                   nsmap={None: str(NS.xhtml), 'epub': str(NS.epub),  'svg': str(NS.svg)})
 
 # now used everywhere for incoming urls
-def webify_url(url):
-    """ make the url for a parser, accounting for platform, removing symlinks and returning None
-    if a path does not exist.
-    """
-    # decode url
+def url2path(url):
+    """ Return the filesystem path for a local location given as a file: url or as a plain path. """
     spliturl = urllib.parse.urlsplit(url)
-    path = urllib.request.url2pathname(spliturl.path)
+    if spliturl.scheme == 'file':
+        return Path(urllib.request.url2pathname(spliturl.path))
+    return Path(url)
 
-    if spliturl.scheme == 'resource':
-        return url 
 
-    elif re.search(r'^[a-zA-z]$', spliturl.scheme):
-        # windows path
-        netloc = f'/{spliturl.scheme}:'
-        path = path.replace(os.path.sep, '/')
-        return urllib.parse.urlunsplit((
-            'file',
-            netloc,
-            path,
-            None, None))
-    #just files now
+def webify_url(url, as_uri=False):
+    """ Make the canonical url for a parser.
+
+    Local locations are returned with symlinks and '..' resolved, on every platform.
+    A file: url comes back as file:///C:/dir/file.ext and a plain path as a plain path,
+    unless as_uri is True, which also returns plain paths as a file: url.
+    Returns None if a local file does not exist; remote urls are returned unchanged.
+    """
+    spliturl = urllib.parse.urlsplit(url)
+    if spliturl.scheme in ('http', 'https', 'resource'):
+        return url
+    as_uri = as_uri or spliturl.scheme == 'file'
+    if spliturl.scheme == 'file':
+        path = url2path(url)
+    elif len(spliturl.scheme) == 1: # a windows path like 'D:\...' parses with scheme 'd'
+        path = Path(f'{spliturl.scheme}:{spliturl.path}')
+    else:
+        path = url
     try:
-        path = os.path.realpath(path, strict=True)
-    except FileNotFoundError as fne:
-        error(f'path {path} does not exist')
+        # Path.as_uri() builds the url from a real path, so the result always has
+        # forward slashes and the file:/// prefix; realpath()+urlunsplit() did neither
+        return Path(path).resolve(strict=True).as_uri() if as_uri else str(Path(path).resolve(strict=True))
+    except OSError:
+        error(f'{path} does not exist')
         return None
-
-    url = urllib.parse.urlunsplit((
-        spliturl.scheme,
-        spliturl.netloc,
-        path,
-        None, None))
-    return url
 
 def update_urls(text):
     text = RE_PG_OLD_HOST.sub('https://www.gutenberg.org/', text)
