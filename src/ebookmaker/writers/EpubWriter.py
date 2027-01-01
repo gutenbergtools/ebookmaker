@@ -912,7 +912,20 @@ class Writer(writers.HTMLishWriter):
         """
 
         cssclass = re.compile(r'\.(-?[_a-zA-Z]+[_a-zA-Z0-9-]*)')
-        html5tag = re.compile(r'(^|[ ,~>+])(figure|figcaption|footer|header|section|nav|main)')
+        # cssutils serializes quoted attribute values with double quotes.
+        html5tag = re.compile(
+            r'("(?:\\.|[^"\\])*")|'
+            r'(^|[ ,~>+])(figure|figcaption|footer|header|hgroup|section|nav|main)(?![\w-])')
+
+        def replace_tag(match):
+            literal, prefix, tag = match.groups()
+            return literal or f'{prefix}div.{tag}'
+
+        def rewrite_selectors(rule):
+            selectors = rule.selectorList.selectorText
+            converted = html5tag.sub(replace_tag, selectors)
+            if converted != selectors:
+                rule.selectorList.selectorText = converted
 
         for rule in sheet:
             if rule.type == rule.MEDIA_RULE:
@@ -920,11 +933,12 @@ class Writer(writers.HTMLishWriter):
                     debug("Unpacking CSS @media handheld rule.")
                     rule.media.mediaText = 'all'
                     info("replacing  @media handheld rule with @media all")
+                for child in rule.cssRules:
+                    if child.type == child.STYLE_RULE:
+                        rewrite_selectors(child)
 
             if rule.type == rule.STYLE_RULE:
-                #change html5 tags to classes with the same name
-                newrule = html5tag.sub(r'\1div.\2', rule.selectorList.selectorText)
-                rule.selectorList.selectorText = newrule
+                rewrite_selectors(rule)
 
                 ruleclasses = list(cssclass.findall(rule.selectorList.selectorText))
                 for p in list(rule.style):
@@ -1084,8 +1098,8 @@ class Writer(writers.HTMLishWriter):
 
         # replace html5 block tags
         usedtags = set()
-        for newtag in ['article', 'figcaption', 'figure', 'footer', 'header', 'section', 'nav',
-                       'main', 'aside']:
+        for newtag in ['article', 'figcaption', 'figure', 'footer', 'header', 'hgroup',
+                       'section', 'nav', 'main', 'aside']:
             for tag in xpath(xhtml, f'//xhtml:{newtag}'):
                 usedtags.add(newtag)
                 tag.tag = NS.xhtml.div
