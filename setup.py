@@ -5,7 +5,7 @@
 
 from setuptools import setup
 
-VERSION = '0.14.10'
+VERSION = '0.14.11'
 
 if __name__ == "__main__":
  

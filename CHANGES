@@ -1,4 +1,4 @@
-0.14.10 December 23, 2026
+0.14.11 December 31, 2026
 - tested with py 3.12
     - pinned sqlalchemy version due to psycopg2 incompatibility
 - fixed a job test
@@ -9,6 +9,13 @@
 - fixed erroneous pgdp and pg urls s
 - added warning for non-included links
 - fixed path parsing of job.url
+    - stricter rejection of files outside the source file directory
+- added FileCheck.py to make sure incoming files are what they say they are.
+    - requires majika
+    - not used unless --validate is set.
+- EbookAltText is now static and only checks Altpoet once in a run
+- 0.14.7-10 were not released
+
 
 
 0.14.7 November 13, 2026
