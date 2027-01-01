@@ -1,3 +1,10 @@
+0.14.11 December 31, 2026
+- validate book file contents with Magika when --validate is set
+    - recognize compressed MusicXML (.mxl) archives
+- reject symlinked files in book content
+- accept directory paths as well as globs for --include and --exclude
+
+
 0.14.10 December 23, 2026
 - tested with py 3.12
     - pinned sqlalchemy version due to psycopg2 incompatibility
