@@ -479,35 +479,32 @@ def do_job(job):
     debug('=== Building %s ===' % job.type)
     start_time = datetime.datetime.now()
     try:
-        if not job.url:
-            # nothing to do!
-            raise SkipOutputFormat(f'no url for {job.type}')
+        if job.url:
+            job.url = parsers.webify_url(job.url)
+            spider = Spider.Spider(job)
 
-        job.url = parsers.webify_url(job.url)
-        spider = Spider.Spider(job)
-        
-        for rewrite in options.rewrite:
-            from_url, to_url = rewrite.split('>')
-            spider.add_redirection(from_url, to_url)
+            for rewrite in options.rewrite:
+                from_url, to_url = rewrite.split('>')
+                spider.add_redirection(from_url, to_url)
 
-        attribs = parsers.ParserAttributes()
-        attribs.url = job.url
-        attribs.id = 'start'
+            attribs = parsers.ParserAttributes()
+            attribs.url = job.url
+            attribs.id = 'start'
 
 
-        if options.input_mediatype:
-            info('the --input-mediatype option is ignored and will be removed')
-            #attribs.orig_mediatype = options.input_mediatype
-        
-        job.base_url = job.url
-        info(f'job.url: {job.url}')
-        spider.recursive_parse(attribs)
-        if job.type.split('.')[0] in ('epub', 'epub3', 'html', 'kindle', 'cover', 'pdf'):
-            elect_coverpage(spider, job.url, job.dc)
-        job.url = spider.redirect(job.url)
-        info(f'job.base_url: {job.url}')
-        job.base_url = job.url
-        job.spider = spider
+            if options.input_mediatype:
+                info('the --input-mediatype option is ignored and will be removed')
+                #attribs.orig_mediatype = options.input_mediatype
+
+            job.base_url = job.url
+            info(f'job.url: {job.url}')
+            spider.recursive_parse(attribs)
+            if job.type.split('.')[0] in ('epub', 'epub3', 'html', 'kindle', 'cover', 'pdf'):
+                elect_coverpage(spider, job.url, job.dc)
+            job.url = spider.redirect(job.url)
+            info(f'job.base_url: {job.url}')
+            job.base_url = job.url
+            job.spider = spider
 
         writer = WriterFactory.create(job.maintype)
         writer.build(job)
