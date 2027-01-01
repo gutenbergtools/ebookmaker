@@ -1,12 +1,8 @@
 0.14.11 December 31, 2026
 - validate book file contents with Magika when --validate is set
     - recognize compressed MusicXML (.mxl) archives
-- fix local file URL handling on Windows and for file:// inputs
-    - decode percent-encoded plain local paths
-    - reject symlinked files in book content
-- restore globs for --include and --exclude, while still accepting directories
-- fixed copying pictures when the output directory does not exist yet
-- add tests for URL handling and file validation
+- reject symlinked files in book content
+- accept directory paths as well as globs for --include and --exclude
 
 
 0.14.10 December 23, 2026
