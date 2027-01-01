@@ -1,4 +1,4 @@
-0.14.11 December 31, 2026
+0.14.12 December 31, 2026
 
 - tested with py 3.12
     - pinned sqlalchemy version due to psycopg2 incompatibility
@@ -18,7 +18,7 @@
 - EbookAltText is now static and only checks Altpoet once in a run
 - reject symlinked files in book content
 - accept directory paths as well as globs for --include and --exclude
-- 0.14.7-10 were not released
+- 0.14.7-11 were not released
 
 
 
