@@ -28,7 +28,7 @@ import libgutenberg.GutenbergGlobals as gg
 
 from ebookmaker import parsers
 from ebookmaker.CommonCode import Options
-from ebookmaker.FileCheck import check_bytes, check_file
+from ebookmaker.FileCheck import check_bytes, check_file, EbookmakerBadFileException
 from ebookmaker.Version import VERSION
 
 options = Options()
@@ -119,7 +119,11 @@ class ParserFactory:
         elif scheme in ('http', 'https'):
             fp = cls.open_url(url, attribs)
         else:
-            fp = cls.open_file(url, attribs)
+            try:
+                fp = cls.open_file(url, attribs)
+            except EbookmakerBadFileException as ebf:
+                critical(f'Bad file: {url}')
+                return None
         if fp is None:
             return None
         if attribs.url in cls.parsers:
@@ -189,6 +193,7 @@ class ParserFactory:
                 return None
             except ValueError:  # just a relative path?
                 fp = open_file_from_path(url)
+            
 
         attribs.orig_mediatype = MediaTypes.guess_type(url)
 
