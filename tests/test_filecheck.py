@@ -10,6 +10,7 @@ from ebookmaker.FileCheck import check_bytes, check_file
 
 FILES = os.path.join(os.path.dirname(__file__), 'files')
 JPEG = os.path.join(FILES, '43172/43172-h/images/image.jpg')
+MPEG = os.path.join(FILES, '43172/43172-h/music/test.mp3')
 
 
 class TestFileCheck(unittest.TestCase):
@@ -61,6 +62,11 @@ class TestFileCheck(unittest.TestCase):
             data = fp.read()
         with self.assertRaises(EbookmakerBadFileException):
             check_bytes(data, 'cover.png')
+
+    def test_mp3_named_mp3_is_accepted(self):
+        with open(MPEG, 'rb') as fp:
+            data = fp.read()
+            check_bytes(data, 'test.mp3')
 
     def test_utf16_is_rejected(self):
         with self.assertRaises(EbookmakerBadFileException):
