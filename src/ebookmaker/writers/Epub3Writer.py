@@ -31,7 +31,7 @@ from libgutenberg.MediaTypes import mediatypes as mt
 from ebookmaker import parsers
 from ebookmaker import ParserFactory
 from ebookmaker import HTMLChunker
-from ebookmaker.CommonCode import EbookAltText, Options
+from ebookmaker.CommonCode import ebook_alt_text, Options
 from ebookmaker.Version import VERSION, GENERATOR
 from ebookmaker.Spider import OPS_AUDIO_MEDIATYPES
 
@@ -116,10 +116,6 @@ body.x-ebookmaker.x-ebookmaker-3  .pgshow {
     display: inline;
     }
 """
-
-def alt_text_good(book_id):
-    return EbookAltText(book_id).get('x') != None
-
 
 class OEBPSContainer(EpubWriter.OEBPSContainer):
     """ Class representing an OEBPS Container. """
@@ -292,6 +288,7 @@ class ContentOPF:
         self.manifest = self.opf.manifest()
         self.spine = self.opf.spine()
         self.item_id = 0
+
 
 
     def __str__(self):
@@ -503,7 +500,8 @@ class ContentOPF:
         self.metadata.append(self.opf.meta('readingOrder', {
             'property': 'schema:accessibilityFeature'}))
         self.metadata.append(self.opf.meta('none', {'property': 'schema:accessibilityHazard'}))
-        if alt_text_good(dc.project_gutenberg_id):
+        altmap = ebook_alt_text.get_map(dc.project_gutenberg_id)
+        if altmap.get('x') != None:
             self.metadata.append(self.opf.meta('alternativeText', {
                 'property': 'schema:accessibilityFeature'}))
             a11y_summary = 'This publication has complete alternative text descriptions.'

@@ -30,7 +30,7 @@ from cssutils import css
 from ebookmaker import writers
 from ebookmaker.CommonCode import Options
 from ebookmaker.EbookMaker import FILENAMES
-from ebookmaker.parsers import webify_url, CSSParser
+from ebookmaker.parsers import CSSParser
 from ebookmaker.parsers.CSSParser import cssutils
 from ebookmaker.parsers.HTMLParser import BODY_WRAPPER_CLASS
 from ebookmaker.utils import (
@@ -283,9 +283,10 @@ class Writer(writers.HTMLishWriter):
                 relativeURL = job.outputfile
 
         else:
-            if url.startswith(webify_url(job.outputdir)):
-                relativeURL = gg.make_url_relative(webify_url(job.outputdir) + '/', url)
-                #debug('output relativeURL for %s to %s : %s', webify_url(job.outputdir), url, relativeURL)
+            outputdir = os.path.abspath(job.outputdir)
+            if url.startswith(outputdir):
+                relativeURL = gg.make_url_relative(outputdir + '/', url)
+                #debug('output relativeURL for %s to %s : %s', outputdir, url, relativeURL)
             else:
                 relativeURL = gg.make_url_relative(job.main, url)
                 #debug('relativeURL for %s to %s : %s', job.main, url, relativeURL)

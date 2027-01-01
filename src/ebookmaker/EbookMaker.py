@@ -44,7 +44,7 @@ from ebookmaker.CommonCode import Options, dir_from_url, find_candidates
 from ebookmaker.Version import VERSION
 
 options = Options()
-
+RE_DOTDOT = re.compile(r'/(\.\./)+')
 # store paths for system utilities in CONFIG_FILES[0]
 # store default command line args in [default_args] section of CONFIG_FILES[1]
 CONFIG_FILES = ['/etc/ebookmaker.conf', os.path.expanduser('~/.ebookmaker')]
@@ -135,12 +135,13 @@ def cover_file_filter(fpath):
 
 def add_cover(cover_url, spider):
     cover_parser = ParserFactory.ParserFactory.create(cover_url)
-    cover_parser.pre_parse()
-    if check_cover_size(cover_parser):
-        cover_parser.attribs.rel.add('icon')
-        if cover_parser.attribs.url not in spider.parsed_urls:
-            spider.parsers.append(cover_parser)
-        return True
+    if cover_parser:
+        cover_parser.pre_parse()
+        if check_cover_size(cover_parser):
+            cover_parser.attribs.rel.add('icon')
+            if cover_parser.attribs.url not in spider.parsed_urls:
+                spider.parsers.append(cover_parser)
+            return True
     return False
 
 def check_cover_size(p):
@@ -170,9 +171,14 @@ def elect_coverpage(spider, url, dc):
             coverpage_found = True
 
     # check sourcedir for a cover by name
+    as_uri = url.startswith('file:')
     if not coverpage_found:
         for cover_url in find_candidates(url, file_filter=cover_file_filter):
-            if add_cover(cover_url, spider):
+            if parsers.is_symlink(cover_url):
+                error(f'{cover_url} is a symlink')
+                continue
+            cover_url = parsers.webify_url(cover_url, as_uri=as_uri)
+            if cover_url and add_cover(cover_url, spider):
                 coverpage_found = True
                 break
 
@@ -187,7 +193,9 @@ def elect_coverpage(spider, url, dc):
         debug('generating cover in %s' % dir)
         cover_url = generate_cover(dir, dc)
         if cover_url:
-            add_cover(cover_url, spider)
+            cover_url = parsers.webify_url(cover_url, as_uri=as_uri)
+            if cover_url:
+                add_cover(cover_url, spider)
 
 
 def generate_cover(dir, dc):
@@ -471,28 +479,35 @@ def do_job(job):
     debug('=== Building %s ===' % job.type)
     start_time = datetime.datetime.now()
     try:
-        if job.url:
-            spider = Spider.Spider(job)
+        if not job.url:
+            # nothing to do!
+            raise SkipOutputFormat(f'no url for {job.type}')
 
-            for rewrite in options.rewrite:
-                from_url, to_url = rewrite.split('>')
-                spider.add_redirection(from_url, to_url)
+        job.url = parsers.webify_url(job.url)
+        spider = Spider.Spider(job)
+        
+        for rewrite in options.rewrite:
+            from_url, to_url = rewrite.split('>')
+            spider.add_redirection(from_url, to_url)
 
-            attribs = parsers.ParserAttributes()
-            attribs.url = parsers.webify_url(job.url)
-            attribs.id = 'start'
+        attribs = parsers.ParserAttributes()
+        attribs.url = job.url
+        attribs.id = 'start'
 
 
-            if options.input_mediatype:
-                info('the --input-mediatype option is ignored and will be removed')
-                #attribs.orig_mediatype = options.input_mediatype
-
-            spider.recursive_parse(attribs)
-            if job.type.split('.')[0] in ('epub', 'epub3', 'html', 'kindle', 'cover', 'pdf'):
-                elect_coverpage(spider, job.url, job.dc)
-            job.url = spider.redirect(job.url)
-            job.base_url = job.url
-            job.spider = spider
+        if options.input_mediatype:
+            info('the --input-mediatype option is ignored and will be removed')
+            #attribs.orig_mediatype = options.input_mediatype
+        
+        job.base_url = job.url
+        info(f'job.url: {job.url}')
+        spider.recursive_parse(attribs)
+        if job.type.split('.')[0] in ('epub', 'epub3', 'html', 'kindle', 'cover', 'pdf'):
+            elect_coverpage(spider, job.url, job.dc)
+        job.url = spider.redirect(job.url)
+        info(f'job.base_url: {job.url}')
+        job.base_url = job.url
+        job.spider = spider
 
         writer = WriterFactory.create(job.maintype)
         writer.build(job)
@@ -506,7 +521,7 @@ def do_job(job):
             packager.package(job)
 
         if job.type == 'html.images':
-            # FIXME: hack for push packager
+            # hack for push packager
             options.html_images_list = list(job.spider.aux_file_iter())
 
         if job.type.split('.')[0] == 'txt':

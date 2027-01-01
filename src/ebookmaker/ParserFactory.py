@@ -28,6 +28,7 @@ import libgutenberg.GutenbergGlobals as gg
 
 from ebookmaker import parsers
 from ebookmaker.CommonCode import Options
+from ebookmaker.FileCheck import check_bytes, check_file
 from ebookmaker.Version import VERSION
 
 options = Options()
@@ -82,7 +83,10 @@ class ParserFactory:
     @classmethod
     def create(cls, url, attribs=None):
         """ Create an appropriate parser. """
+
         url = parsers.webify_url(url)
+        if url is None:
+            return None
         if attribs is None:
             attribs = parsers.ParserAttributes()
 
@@ -156,6 +160,7 @@ class ParserFactory:
         debug("... got mediatype %s from server" % str(attribs.orig_mediatype))
         attribs.orig_url = url
         attribs.url = fp.url
+        check_bytes(fp.content, fp.url or url)
         return six.BytesIO(fp.content)
 
 
@@ -177,6 +182,7 @@ class ParserFactory:
             try:
                 # handles all the flavors of file: urls, including on windows
                 fp = urllib.request.urlopen(url)
+                url = fp.url
             except urllib.error.URLError as what:
                 fp = None
                 critical('Missing file: %s' % what.reason)
@@ -188,6 +194,8 @@ class ParserFactory:
 
         debug("... got mediatype %s from guess_type" % str(attribs.orig_mediatype))
         attribs.orig_url = attribs.url = url
+        if fp is not None:
+            check_file(url)
         return fp
 
 
@@ -207,6 +215,9 @@ class ParserFactory:
         debug("... got mediatype %s from guess_type" % str(attribs.orig_mediatype))
         attribs.orig_url = orig_url
         attribs.url = orig_url
+        contents = fp.read()
+        fp.seek(0)
+        check_bytes(contents, filename)
         return fp
 
 

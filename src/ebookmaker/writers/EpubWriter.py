@@ -1181,7 +1181,11 @@ class Writer(writers.HTMLishWriter):
             href = urllib.parse.urldefrag(link.get('href'))[0]
             if href in manifest and not manifest[href].startswith('image'):
                 continue
-            if not href.startswith('file:'):
+            spliturl = urllib.parse.urlsplit(href)
+            is_local = (spliturl.scheme == 'file' or
+                        (not spliturl.scheme and not spliturl.netloc and
+                         os.path.isabs(href)))
+            if not is_local:
                 continue
             debug("strip_links: Deleting <a> to file not in manifest: %s" % href)
             link.tag = NS.xhtml.a

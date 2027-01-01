@@ -18,6 +18,7 @@ import re
 import os
 import cchardet
 import copy
+from pathlib import Path
 
 import six
 from six.moves import urllib
@@ -118,20 +119,62 @@ em = ElementMaker(makeelement=lxml.html.xhtml_parser.makeelement,
                   namespace=str(NS.xhtml),
                   nsmap={None: str(NS.xhtml), 'epub': str(NS.epub),  'svg': str(NS.svg)})
 
-def webify_url(url):
-    """ make the url for a parser, accounting for platform """
-    if re.search(r'^https?://', url):
+# now used everywhere for incoming urls
+def url2path(url):
+    """ Return the filesystem path for a local location given as a file: url or as a plain path. """
+    spliturl = urllib.parse.urlsplit(url)
+    if spliturl.scheme == 'file':
+        return Path(urllib.request.url2pathname(spliturl.path))
+    return Path(url)
+
+
+def _local_path(url):
+    """ Return the filesystem path for a local location given as a file: url or a plain path. """
+    spliturl = urllib.parse.urlsplit(url)
+    if spliturl.scheme == 'file':
+        return url2path(url)
+    if len(spliturl.scheme) == 1: # a windows path like 'D:\...' parses with scheme 'd'
+        return Path(f'{spliturl.scheme}:{urllib.parse.unquote(spliturl.path)}')
+    # use only the path part, so a link to the same file with #fragment resolves to the file
+    return Path(urllib.parse.unquote(spliturl.path))
+
+
+def is_symlink(url):
+    """ Return True if a local location is a symlink or goes through one. """
+    spliturl = urllib.parse.urlsplit(url)
+    if spliturl.scheme in ('http', 'https', 'resource'):
+        return False
+    path = _local_path(url)
+    try:
+        return path.resolve(strict=True) != Path(os.path.abspath(path))
+    except (OSError, RuntimeError): # missing file or symlink loop
+        return False
+
+
+def webify_url(url, as_uri=False):
+    """ Make the canonical url for a parser.
+
+    Local locations are returned with symlinks and '..' resolved, on every platform.
+    A file: url or a windows path comes back as file:///C:/dir/file.ext, and a plain
+    path as a plain path, so the job and its parsers always use the same form.
+    Set as_uri to return a plain path as a file: url too, to match a file: job url.
+    Returns None if a local file does not exist; remote urls are returned unchanged.
+    """
+    spliturl = urllib.parse.urlsplit(url)
+    if spliturl.scheme in ('http', 'https', 'resource'):
         return url
-    if url.startswith('file:'):
-        return url
-    if url.startswith('resource:'):
-        return url
-    if re.search(r'^[a-zA-z]:', url):
-        return 'file:///' + url.replace(os.path.sep, '/')
-    url = os.path.abspath(url).replace(os.path.sep, '/')
-    if url.startswith('/'):
-        url = url[1:]
-    return 'file:///' + url
+    as_uri = as_uri or spliturl.scheme == 'file' or len(spliturl.scheme) == 1
+    path = _local_path(url)
+    try:
+        # Path.as_uri() builds the url from a real path, so the result always has
+        # forward slashes and the file:/// prefix; realpath()+urlunsplit() did neither
+        path = Path(path).resolve(strict=True)
+    except FileNotFoundError:
+        return None
+    except (OSError, RuntimeError): # python 3.12 raises RuntimeError for a symlink loop
+        error(f'{path} could not be resolved or is a symlink loop')
+        return None
+    return path.as_uri() if as_uri else str(path)
 
 def update_urls(text):
     text = RE_PG_OLD_HOST.sub('https://www.gutenberg.org/', text)

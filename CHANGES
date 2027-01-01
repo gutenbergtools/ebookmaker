@@ -1,10 +1,25 @@
-0.14.8 December 20, 2026
+0.14.12 December 31, 2026
+
 - tested with py 3.12
     - pinned sqlalchemy version due to psycopg2 incompatibility
 - fixed a job test
 - removed a spurious "cover too small" warning
-- fixed a missing include test
-- fixed an erroneous pgdp url
+- fixed a missing include test 
+- extended include restrictions
+- consider symlinks in queuing
+- fixed erroneous pgdp and pg urls s
+- added warning for non-included links
+- fixed path parsing of job.url
+    - stricter rejection of files outside the source file directory
+- added FileCheck.py to make sure incoming files are what they say they are.
+    - requires majika
+    - not used unless --validate is set.
+    - recognize compressed MusicXML (.mxl) archives
+- EbookAltText is now static and only checks Altpoet once in a run
+- reject symlinked files in book content
+- accept directory paths as well as globs for --include and --exclude
+- 0.14.7-11 were not released
+
 
 
 0.14.7 November 13, 2026
